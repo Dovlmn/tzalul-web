@@ -89,6 +89,8 @@ nav ul+ul{margin-top:12px}
 
 /* ---- main / top bar ---- */
 main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--canvas);color:var(--canvas-ink)}
+.tbrand{display:none;align-items:center;gap:5px;color:var(--canvas-ink);opacity:.92;flex:none;padding-inline:4px 6px}
+.tbrand b{font-weight:300;font-size:14px;letter-spacing:.32em}
 .topbar{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:12px}
 .tb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:3px;color:var(--canvas-ink);font-size:13px;font-weight:500;white-space:nowrap}
 .tb:hover,.tb[aria-expanded="true"]{background:var(--canvas-softer)}
@@ -320,6 +322,9 @@ ul.tasks{list-style:none;margin:0;padding:0}
 .authalt{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .autherr{margin:0;color:var(--danger);font-size:13px}
 .authnote{margin:0;color:var(--muted);font-size:12px;text-align:center}
+.setupp{margin:0;font-size:14px;line-height:1.55;text-align:center}
+.setupbox textarea{background:var(--field);border:1px solid var(--field-line);border-radius:3px;padding:9px 11px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;width:100%;direction:ltr;text-align:left;resize:vertical;color:var(--ink)}
+.setuphelp{text-align:center;font-size:14px}
 
 .viewbar{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 12px;min-height:24px}
 .vbtn{height:22px;min-width:24px;padding:0 5px;border-radius:2px;color:var(--canvas-ink);display:grid;place-items:center;opacity:.85}
@@ -459,6 +464,7 @@ ul.evs li:only-child .evrow{border-radius:3px}
   .content{padding-bottom:110px}
   .tl{display:none}
   .topbar{padding-right:max(8px,env(safe-area-inset-right,0px))}
+  .tbrand{display:flex}
   .tsearch input{width:64px}
   .tsearch input:focus{width:130px}
   .tsel{max-width:96px}
@@ -509,6 +515,7 @@ ul.evs li:only-child .evrow{border-radius:3px}
   <main id="main">
     <header class="topbar">
       <button class="tb menu" data-act="menu" aria-label="פתח רשימות"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
+      <span class="tbrand" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M16.59 7.58L10 14.17l-3.59-3.58L5 12l5 5 8-8zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></svg><b>צלול</b></span>
       <div class="tmenu newwrap">
         <button class="tb" id="newBtn" aria-label="פריט חדש"><svg width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4.5v7M4.5 8h7" stroke="var(--canvas)" stroke-width="1.8"/></svg><span class="tl">פריט חדש</span></button><button class="tb newcaret" id="newCaret" aria-label="סוג פריט חדש" aria-expanded="false" aria-haspopup="true"><svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor"><path d="M1 2.5h6L4 6z"/></svg></button>
         <div class="pop popstart" id="newPop" hidden><button data-new="task">פעולה חדשה</button><button data-new="event">אירוע חדש</button><button data-new="project">פרויקט חדש</button><button data-new="ref">רשימת עיון חדשה</button></div>
@@ -548,12 +555,35 @@ ul.evs li:only-child .evrow{border-radius:3px}
     <button class="btn primary" type="submit" id="authSubmit">כניסה</button>
     <div class="authalt"><button type="button" class="linkbtn" id="authToggle">אין לך חשבון? הרשמה</button><button type="button" class="linkbtn" id="authReset">שכחתי סיסמה</button></div>
     <p class="authnote">המשימות נשמרות בחשבון ה-Firebase הפרטי שלך ומסונכרנות בין כל המכשירים.</p>
+    <button type="button" class="linkbtn" id="setupChange" hidden>שינוי מפתח החיבור</button>
+  </form>
+</div>
+<div class="authwrap" id="setup" hidden>
+  <form class="authbox setupbox" id="setupForm" novalidate>
+    <div class="brand"><svg class="brandic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="#2F6FD6" d="M16.59 7.58L10 14.17l-3.59-3.58L5 12l5 5 8-8zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></svg><b>צלול</b></div>
+    <h2>הגדרת חשבון</h2>
+    <p class="setupp">פעם אחת בכל מכשיר: הדבק כאן את המפתח שהעתקת מ-Firebase.</p>
+    <label class="field"><span>המפתח</span><textarea id="setupIn" rows="6" spellcheck="false" autocomplete="off" placeholder="const firebaseConfig = { ... };"></textarea></label>
+    <p class="autherr" id="setupErr" hidden></p>
+    <button class="btn primary" type="submit">שמור</button>
+    <a class="linkbtn setuphelp" href="guide.html">עוד אין לך מפתח? מדריך קצר, 10 דקות</a>
+    <p class="authnote">המשימות שלך יישמרו בחשבון הגוגל שלך. אף אחד אחר לא יכול לראות אותן.</p>
   </form>
 </div>
 <div id="toastHost"></div>
 <div id="modalHost"></div>
 
 <script src="config.js"></script>
+<script>
+/* חשבון Firebase אישי: מי שקיבל את צלול ממישהו אחר מחבר אותו לפרויקט שלו (נשמר רק במכשיר) */
+(function(){ try {
+  var own = localStorage.getItem('tzalul.ownFirebase');
+  if (own){ window.TZALUL_FIREBASE = JSON.parse(own); window.TZALUL_OWN = true; }
+  else if (/[?&]own(=|&|$)/.test(location.search) || localStorage.getItem('tzalul.ownMode') === '1'){
+    localStorage.setItem('tzalul.ownMode', '1'); window.TZALUL_FIREBASE = null; window.TZALUL_SETUP = true;
+  }
+} catch (e) {} })();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -574,7 +604,7 @@ const LISTS = {
   reference:{label:'חומר עיון', sub:'רשימות בלי פעולה', add:'רשימת עיון חדשה'},
   logbook:{label:'יומן ביצוע', sub:'כל מה שסיימת'},
   calendar:{label:'לוח שנה', sub:''},
-  notes:{label:'רעיונות', sub:'לכידה קולית של רעיונות, לפי רשימות'},
+  notes:{label:'רעיונות', sub:'מקום להקליט רעיון ברגע שהוא עולה'},
   recurring:{label:'קבועות', sub:'כל המשימות החוזרות, לפי המועד הבא', add:'משימה קבועה חדשה'},
   trash:{label:'אשפה', sub:'אפשר לשחזר עד שמרוקנים'}
 };
@@ -761,7 +791,28 @@ function wireAuth(auth){
   };
   $('#signOut').onclick = () => auth.signOut();
 }
+function parseFirebaseCfg(t){
+  t = String(t || '');
+  try { const j = JSON.parse(t); if (j && j.apiKey && j.projectId && j.appId) return j; } catch (e) {}
+  const o = {};
+  ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId','measurementId'].forEach(k => {
+    const m = t.match(new RegExp(k + '\\s*["\']?\\s*:\\s*["\']([^"\']+)["\']')); if (m) o[k] = m[1].trim();
+  });
+  if (!o.authDomain && o.projectId) o.authDomain = o.projectId + '.firebaseapp.com';
+  return o.apiKey && o.projectId && o.appId ? o : null;
+}
+function wireSetup(){
+  $('#setupForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const c = parseFirebaseCfg($('#setupIn').value), err = $('#setupErr');
+    if (!c){ err.textContent = 'זה לא נראה כמו המפתח. צריך להעתיק את כל הקטע, מ-const firebaseConfig ועד הסוגריים שבסוף.'; err.hidden = false; return; }
+    try { localStorage.setItem('tzalul.ownFirebase', JSON.stringify(c)); localStorage.setItem('tzalul.ownMode', '1'); } catch (x) {}
+    location.replace(location.pathname);
+  });
+}
 async function initBackend(){
+  if (window.TZALUL_SETUP){ wireSetup(); $('#setup').hidden = false; S.mode = 'signedout'; return; }
+  if (window.TZALUL_OWN){ const b = $('#setupChange'); b.hidden = false; b.addEventListener('click', () => { try { localStorage.removeItem('tzalul.ownFirebase'); } catch (x) {} location.replace(location.pathname + '?own'); }); }
   const cfg = window.TZALUL_FIREBASE;
   if (!cfg || !cfg.apiKey || !window.firebase){
     backend = localBackend(); S.mode = 'local'; renderMode(); render(); return;
@@ -1086,22 +1137,15 @@ function renderMain(){
     }
     h += doneSection(doneTs, 'focus', S.showDoneList, 'toggledonelist');
   }
-  else if (v === 'notes'){
-    const ns = all().filter(n => n.type === 'note').sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
+  else if (v === 'notes' || v === 'note'){
+    const ents = [];
+    all().filter(n => n.type === 'note').forEach(n => (n.entries || []).forEach(e => ents.push({n, e})));
+    ents.sort((x, y) => (y.e.at || 0) - (x.e.at || 0));
     h += headHtml(LISTS.notes.label, LISTS.notes.sub) + recPanel(null);
-    h += ns.length ? `<ul class="tasks">${ns.map(n => { const es = n.entries || [], last = es[es.length - 1];
-      return `<li class="task"><button class="prow" data-gonote="${n.id}"><span class="nic">${ICONS.notes}</span><span class="pt"><b>${esc(n.title)}</b><span class="pm">${es.length} קטעים${last ? ' · ' + esc(last.text.slice(0, 90)) : ''}</span></span></button></li>`; }).join('')}</ul>`
-      : `<div class="empty"><h3>עוד אין רשימות</h3><p>לחץ על המיקרופון ודבר. אם תתחיל בשם של רשימה קיימת, למשל "יאלום", מה שתגיד יתווסף אליה. אחרת תיווצר רשימה חדשה, וכותרתה תהיה המילים הראשונות שאמרת. אפשר לשנות אותה אחר כך.</p></div>`;
-  }
-  else if (v === 'note'){
-    const n = get(S.noteId); if (!n){ go('notes'); return; }
-    const es = n.entries || [];
-    h += `<div class="refhead"><label for="noteTitle" hidden>שם הרשימה</label><input class="ptitle" type="text" id="noteTitle" value="${esc(n.title)}"><button class="btn danger" data-act="delnote">מחק רשימה</button></div>`;
-    h += recPanel(n.id);
-    h += `<form class="addbar" id="noteAddForm"><span class="plus">${IC.plus}</span><label for="noteAddIn" hidden>קטע חדש</label><input id="noteAddIn" type="text" autocomplete="off" placeholder="או הקלד קטע חדש"><button class="btn sm primary" type="submit">הוסף</button></form>`;
-    h += es.length ? `<ul class="nentries">${es.map(e => { const d = new Date(e.at || Date.now());
-      return `<li><div class="nt">${esc(e.text)}</div><div class="nm"><span>${fmtDate(ymd(d))} · ${pad(d.getHours())}:${pad(d.getMinutes())}</span><button class="x" data-delnentry="${e.id}" aria-label="מחק קטע">×</button></div></li>`; }).join('')}</ul>`
-      : '<div class="empty"><p>הרשימה ריקה. לחץ על המיקרופון ודבר.</p></div>';
+    h += `<form class="addbar" id="noteAddForm"><span class="plus">${IC.plus}</span><label for="noteAddIn" hidden>רעיון חדש</label><input id="noteAddIn" type="text" autocomplete="off" placeholder="או הקלד רעיון"><button class="btn sm primary" type="submit">שמור</button></form>`;
+    h += ents.length ? `<ul class="nentries">${ents.map(({n, e}) => { const d = new Date(e.at || Date.now());
+      return `<li><div class="nt">${esc(e.text)}</div><div class="nm"><span>${fmtDate(ymd(d))} · ${pad(d.getHours())}:${pad(d.getMinutes())}</span><button class="x" data-delnentry="${e.id}" data-nid="${n.id}" aria-label="מחק">×</button></div></li>`; }).join('')}</ul>`
+      : `<div class="empty"><h3>עוד אין רעיונות</h3><p>לחץ על המיקרופון ודבר. מה שתגיד יישמר כאן, עם התאריך והשעה.</p></div>`;
   }
   else if (v === 'recurring'){
     const ts = all().filter(t => isRec(t) && !t.done && t.list !== 'trash' && pass(t)).sort((a, b) => (recDate(a) || '9').localeCompare(recDate(b) || '9') || (a.order || 0) - (b.order || 0));
@@ -1944,7 +1988,7 @@ async function startNativeRec(D, target){
 function recPanel(target){
   const on = !!rec;
   const hint = !recSupported() ? 'הדפדפן הזה לא תומך בהקלטה. אפשר להקליד, או להשתמש במיקרופון של המקלדת.'
-    : target ? 'לחץ ודבר. מה שתגיד יתווסף לרשימה הזו.' : 'לחץ ודבר. התחל בשם של רשימה, למשל "יאלום", כדי להוסיף אליה.';
+    : 'לחץ ודבר. מה שתגיד יישמר כאן.';
   return `<div class="recpanel ${on ? 'on' : ''}"><button class="recbtn" data-act="rec" aria-pressed="${on}" aria-label="${on ? 'עצור הקלטה' : 'התחל הקלטה'}" ${recSupported() ? '' : 'disabled'}>${on ? STOPL : MICL}</button>
     <div class="reclive" id="recLive">${on ? (esc(recShown) || '<span class="ph">מקשיב… דבר עכשיו</span>') : `<span class="ph">${hint}</span>`}</div></div>`;
 }
@@ -1967,32 +2011,15 @@ function startRec(target){
   try { r.start(); rec = r; render(); } catch (e){ toast('לא הצלחתי להתחיל הקלטה.'); }
 }
 function stopRec(){ if (rec) try { rec.stop(); } catch (e) {} }
-function toggleRec(){ if (rec) stopRec(); else startRec(S.view === 'note' ? S.noteId : null); }
+function toggleRec(){ if (rec) stopRec(); else startRec(null); }
 const normT = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-function routeCapture(text, targetId){
-  let note = targetId ? get(targetId) : null, body = text.trim(), created = false;
-  if (!note){
-    const nt = normT(body);
-    const notes = all().filter(n => n.type === 'note').sort((a, b) => normT(b.title).length - normT(a.title).length);
-    for (const n of notes){
-      const k = normT(n.title); if (!k) continue;
-      if (nt === k || nt.startsWith(k + ' ')){ note = n; body = body.split(/\s+/).slice(k.split(' ').length).join(' '); break; }
-    }
-  }
-  if (!note){
-    const words = body.split(/\s+/);
-    note = {id:uid(), type:'note', list:'note', title:words.slice(0, Math.min(4, words.length)).join(' ').replace(/[,.:;!?]+$/, ''), entries:[], created:Date.now(), order:nextOrder()};
-    created = true;
-  }
-  body = body.replace(/^[\s,.:;\-–]+/, '').trim();
-  if (!body){ toast('נקלט רק שם הרשימה, בלי תוכן.'); return; }
-  const entry = {id:uid(), text:body, at:Date.now()};
-  const cur = get(note.id) || note;
-  put(Object.assign({}, cur, {entries:[...(cur.entries || []), entry]}));
-  toast((created ? 'נוצרה רשימה חדשה: "' : 'נוסף לרשימה "') + note.title + '"', () => {
-    if (created) hardDelete(note.id); else { const n2 = get(note.id); if (n2) put(Object.assign({}, n2, {entries:(n2.entries || []).filter(x => x.id !== entry.id)})); }
-  });
+function saveIdea(text){
+  const body = String(text || '').trim(); if (!body) return;
+  const note = {id:uid(), type:'note', list:'note', title:'', entries:[{id:uid(), text:body, at:Date.now()}], created:Date.now(), order:nextOrder()};
+  put(note);
+  toast('הרעיון נשמר', () => hardDelete(note.id));
 }
+function routeCapture(text){ saveIdea(text); }
 
 /* ---------- preferences & tags ---------- */
 let prefTab = 'appearance';
@@ -2100,7 +2127,7 @@ function confirmBox(msg, okLabel, onOk){
 
 /* ---------- events ---------- */
 document.addEventListener('submit', e => {
-  if (e.target.id === 'noteAddForm'){ e.preventDefault(); const i = $('#noteAddIn'); const v = i.value.trim(); const n = get(S.noteId); if (!v || !n) return; i.value = ''; put(Object.assign({}, n, {entries:[...(n.entries || []), {id:uid(), text:v, at:Date.now()}]})); return; }
+  if (e.target.id === 'noteAddForm'){ e.preventDefault(); const i = $('#noteAddIn'); const v = i.value.trim(); if (!v) return; i.value = ''; saveIdea(v); return; }
   if (e.target.id === 'addForm'){ e.preventDefault(); const i = $('#addIn'); const v = i.value; if (!v.trim()) return; i.value = ''; quickAdd(v); i.focus(); }
 });
 document.addEventListener('click', e => {
@@ -2116,7 +2143,7 @@ document.addEventListener('click', e => {
   const cn = t.closest('[data-cal]'); if (cn){ calNav(cn.dataset.cal); return; }
   const ne = t.closest('[data-newev]'); if (ne){ openEvent(null, ne.dataset.newev); return; }
   const gn = t.closest('[data-gonote]'); if (gn){ go('note', gn.dataset.gonote); return; }
-  const dn2 = t.closest('[data-delnentry]'); if (dn2){ const n = get(S.noteId); if (n){ const prev = clean(n); put(Object.assign({}, n, {entries:(n.entries || []).filter(x => x.id !== dn2.dataset.delnentry)})); toast('הקטע נמחק', () => put(prev)); } return; }
+  const dn2 = t.closest('[data-delnentry]'); if (dn2){ const n = get(dn2.dataset.nid); if (n){ const prev = clean(n); const rest = (n.entries || []).filter(x => x.id !== dn2.dataset.delnentry); if (rest.length) put(Object.assign({}, n, {entries:rest})); else hardDelete(n.id); toast('הרעיון נמחק', () => put(prev)); } return; }
   const evb = t.closest('[data-ev]'); if (evb){ openEvent(evb.dataset.ev); return; }
   const ctk = t.closest('[data-caltask]'); if (ctk){ closeEditor(); S.calMode = 'day'; S.calDate = ctk.dataset.date; S.openId = ctk.dataset.caltask; render(); return; }
   const cdy = t.closest('[data-calday]'); if (cdy){ S.calMode = 'day'; S.calDate = cdy.dataset.calday; render(); return; }
