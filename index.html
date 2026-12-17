@@ -652,7 +652,7 @@ let backend = null;
 S.showFilters = false; S.density = 'compact'; S.showDoneList = true; S.showRec = false; S.openProj = new Set(); try { S.openProj = new Set(JSON.parse(localStorage.getItem('tzalul.openproj') || '[]')); } catch (e) {} S.calDate = null; S.calMode = 'month';
 try { S.calMode = localStorage.getItem('tzalul.calmode') || 'month'; } catch (e) {}
 const PREFDEF = {color:'#4886D8', theme:'system', density:'compact', dueStyle:'relative', rapid:false, logbook:'daily', doneBottom:true,
-  counts:'all', focusPos:'top', later:false, waiting:true, reference:false, inboxArea:false, noAreaVisible:false, seqSidebar:true};
+  counts:'all', dayStart:'5', focusPos:'top', later:false, waiting:true, reference:false, inboxArea:false, noAreaVisible:false, seqSidebar:true};
 const P = () => Object.assign({}, PREFDEF, (S.settings && S.settings.prefs) || {});
 const COLORS = [['#FFFFFF','לבן',1],['#E9ECEF','אפור בהיר',1],['#4886D8','כחול'],['#1F4E79','כחול כהה'],['#C0284A','אדום'],['#6E64B8','סגול'],['#E8C12E','צהוב',1],['#EE6A5A','אלמוג'],['#78AC45','ירוק']];
 function setPref(k, v){ S.settings.prefs = Object.assign({}, S.settings.prefs || {}, {[k]: v}); if (backend) backend.saveSettings(); applyPrefs(); render(); }
@@ -674,7 +674,10 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 let dayShift = 0; /* לחישוב הפוקוס של הימים הבאים עבור הווידג'ט */
-const today = () => { const d = new Date(); if (dayShift) d.setDate(d.getDate() + dayShift); return ymd(d); };
+/* תחילת היום: עד השעה הזו (ברירת מחדל 5:00) צלול עוד מתייחס ליום הקודם */
+const dayStartMs = () => (Math.min(12, Math.max(0, Number(P().dayStart) || 0))) * 3600000;
+const dayOf = ms => ymd(new Date(ms - dayStartMs()));
+const today = () => { const d = new Date(Date.now() - dayStartMs()); if (dayShift) d.setDate(d.getDate() + dayShift); return ymd(d); };
 const parseD = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return ymd(d); };
 function addInterval(s, unit, n){
@@ -740,7 +743,7 @@ function fsBackend(fs, uid){
     put(item){ const body = clean(item); delete body.id; w(col.doc(item.id).set(body)); },
     remove(id){ w(col.doc(id).delete()); },
     saveSettings(){ w(setRef.set(clean(S.settings))); },
-    saveWidget(json){ S.widgetRemote = json; widRef.set({ json, at: Date.now(), v: WIDGET_V }).catch(() => {}); }
+    saveWidget(json){ S.widgetRemote = json; widRef.set({ json, at: Date.now(), v: WIDGET_V, dayStart: Number(P().dayStart) || 0 }).catch(() => {}); }
   };
 }
 function localBackend(){
@@ -882,7 +885,7 @@ function inLogbook(t){
   if (t.type !== 'task' || t.logged) return true;
   const m = P().logbook;
   if (m === 'immediately') return true;
-  if (m === 'daily') return ymd(new Date(t.completedAt || 0)) < today();
+  if (m === 'daily') return dayOf(t.completedAt || 0) < today();
   return false;
 }
 const dlSoon = t => t.type === 'task' && !t.done && t.list !== 'trash' && !!t.due && t.due <= addDays(today(), 7) && !isRec(t);
@@ -1020,7 +1023,7 @@ function chipsFor(t, ctx){
   if (t.time) out.push(`<span>${(TIMES.find(x => x[0] === t.time) || [0, t.time + ' דק׳'])[1]}</span>`);
   (t.tags || []).forEach(g => out.push(`<span class="tg">${esc(g)}</span>`));
   if (t.note) out.push(`<span class="note-ic" title="יש הערה">≡</span>`);
-  if (ctx === 'logbook' && t.completedAt) out.push(`<span>${fmtDate(ymd(new Date(t.completedAt)))}</span>`);
+  if (ctx === 'logbook' && t.completedAt) out.push(`<span>${fmtDate(dayOf(t.completedAt))}</span>`);
   return out.join('');
 }
 function taskLi(t, ctx){
@@ -1195,7 +1198,7 @@ function renderMain(){
     h += headHtml(LISTS.logbook.label, LISTS.logbook.sub) + viewBar();
     const ds = all().filter(t => t.list !== 'trash' && inLogbook(t) && inArea(t) && pass(t)).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
     if (!ds.length) h += emptyHtml('logbook');
-    const byD = new Map(); ds.forEach(t => { const k = ymd(new Date(t.completedAt || Date.now())); if (!byD.has(k)) byD.set(k, []); byD.get(k).push(t); });
+    const byD = new Map(); ds.forEach(t => { const k = dayOf(t.completedAt || Date.now()); if (!byD.has(k)) byD.set(k, []); byD.get(k).push(t); });
     for (const [d, list] of byD) h += groupHtml(fmtDate(d), list, 'logbook');
   }
   else if (v === 'trash'){
@@ -1486,7 +1489,7 @@ function syncWidget(){
       else { clearTimeout(widgetRetry); widgetRetry = setTimeout(syncWidget, wait + 50); }
     }
     if (W){
-      if (json !== widgetLast){ widgetLast = json; W.update({ items: json }).catch(() => {}); }
+      if (json !== widgetLast){ widgetLast = json; W.update({ items: json, dayStart: Number(P().dayStart) || 0 }).catch(() => {}); }
       try {
         const u = window.firebase && firebase.auth && firebase.auth().currentUser, cfg = window.TZALUL_FIREBASE;
         if (u && cfg && u.refreshToken && widgetAuthFor !== u.uid + u.refreshToken){
@@ -2039,7 +2042,8 @@ function prefPane(tab){
      <label class="pfield"><span>מצב תצוגה</span><select class="psel" data-pref="theme"><option value="system">לפי מערכת ההפעלה</option><option value="light">בהיר</option><option value="dark">כהה</option></select></label>
      <label class="pfield"><span>צפיפות</span><select class="psel" data-pref="density"><option value="compact">מצומצם</option><option value="normal">רגיל</option><option value="full">מורחב</option></select></label>`);
   if (tab === 'lang'){ const d = parseD(addDays(today(), 2));
-    return sec('שפה ותאריכים', 'הממשק בעברית, והשבוע מתחיל ביום ראשון.', `<div class="pfield"><span>הצגת דדליינים</span>${radios('dueStyle', [['relative', 'בעוד יומיים'], ['date', d.getDate() + ' ' + MONTHS[d.getMonth()]]])}</div>`); }
+    return sec('שפה ותאריכים', 'הממשק בעברית, והשבוע מתחיל ביום ראשון.', `<div class="pfield"><span>הצגת דדליינים</span>${radios('dueStyle', [['relative', 'בעוד יומיים'], ['date', d.getDate() + ' ' + MONTHS[d.getMonth()]]])}</div>`)
+      + sec('תחילת היום', 'עד השעה הזו צלול עוד מתייחס ליום הקודם: "היום", הפוקוס והמשימות המתוזמנות מתחלפים רק אז.', `<select class="psel" data-pref="dayStart" aria-label="תחילת היום"><option value="0">חצות</option><option value="3">3:00</option><option value="4">4:00</option><option value="5">5:00</option><option value="6">6:00</option><option value="7">7:00</option></select>`); }
   if (tab === 'workflow') return sec('הזנה מהירה', 'שורת הוספה מעל הרשימה, להוספת כמה פריטים ברצף בלי עכבר.', radios('rapid', [[false, 'הסתר'], [true, 'הצג']]))
     + sec('יומן ביצוע', 'מתי לאסוף פריטים שהושלמו ליומן הביצוע?', `<select class="psel" data-pref="logbook" aria-label="מתי לאסוף ליומן"><option value="immediately">מיד</option><option value="daily">פעם ביום</option><option value="manually">ידנית</option></select>`)
     + sec('פריטים שהושלמו', 'להעביר פריטים שהושלמו לתחתית הרשימה?', radios('doneBottom', [[false, 'לא'], [true, 'כן']]));
