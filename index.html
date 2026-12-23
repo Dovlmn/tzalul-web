@@ -220,6 +220,19 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .pv-sheet .edrow input{font:inherit;font-size:16px;border:1px solid var(--field-line);border-radius:10px;padding:6px 10px;background:var(--field);color:var(--ink);min-height:44px}
 .pv-sheet .edrow .w{width:8.5em}.pv-sheet .edrow .n{flex:1;min-width:11em}
 .pv .pv-head .pv-tbtn+.pv-tbtn{margin-inline-start:-4px}
+.pv .pnote{margin:0 0 10px;font-size:14px;color:var(--muted);line-height:1.5}
+.pv .pweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.pv .pweek label{display:grid;gap:4px;text-align:center;font-size:13px;color:var(--muted)}
+.pv .pweek input{font:inherit;font-size:16px;text-align:center;color:var(--ink);background:var(--field);border:1px solid var(--field-line);border-radius:10px;min-height:44px;padding:0;width:100%}
+.pv .pwarn{margin:8px 0 0;font-size:14px;color:var(--danger);font-weight:500}
+.pv .gsub{margin-top:6px;font-size:14px;color:var(--muted)}
+.pv .ams{color:var(--danger);font-weight:500}
+.pv .mcell.cyc{box-shadow:inset 0 3px 0 var(--accent)}
+.pv-sheet .dscap{display:grid;grid-template-columns:auto 6em;align-items:center;gap:4px 10px;margin:0 0 12px;font-size:15px}
+.pv-sheet .dscap input{font:inherit;font-size:16px;text-align:center;border:1px solid var(--field-line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px}
+.pv-sheet .dscap small{grid-column:1/-1;color:var(--muted);font-size:13.5px}
+.pv-sheet .lnk{border:0;background:none;color:var(--accent);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer;padding:0}
+.pv .mcell.ov{border-style:dashed;border-color:var(--accent)}
 .tbrand{display:none;align-items:center;gap:5px;color:var(--canvas-ink);opacity:.92;flex:none;padding-inline:4px 6px}
 .tbrand b{font-weight:300;font-size:14px;letter-spacing:.32em}
 .topbar{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:12px}
@@ -1684,6 +1697,7 @@ function planView(){
   if (!S.plan && !window.TZALUL_OWN){ S.plan = plSeed(); if (backend && backend.savePlan) backend.savePlan(S.plan); }
   if (!S.plan) return headHtml('לוח עבודה', '') + `<div class="empty"><h3>אין עדיין לוח עבודה</h3><p>כאן תוכל לראות בכל יום אילו בלוקי עבודה תכננת, לסמן מה עשית ולעקוב אחרי היעד.</p><button class="btn primary" data-pnew>יצירת לוח</button></div>`;
   { const est = {vd:31, lu:17.5, fr:21.5}; S.plan.projects.forEach(p => { if (p.hours === undefined && est[p.id] != null) p.hours = est[p.id]; }); }
+  if (plMigrate()){ plSchedule(); if (backend && backend.savePlan) backend.savePlan(S.plan); }
   if (plMode === 'settings') return plSettingsView();
   if (plMode === 'month') return plMonthView();
   const t = today(), all = plSorted();
@@ -1702,7 +1716,10 @@ function planView(){
       return `<div class="prow${b.done ? ' done' : ''}${p.free ? ' free' : ''}" style="--c:${p.color}" data-pd="${cur.date}" data-pb="${b.id}" role="button" tabindex="0" aria-pressed="${b.done}"><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${plH(b.h)} שעות</span>${edB}</div>`; }).join('')}<button class="ed addb" data-padd="${cur.date}">+ בלוק</button></div>`;
     const tm = [];
     const up = plUnitProj();
-    if (cur.words && up) tm.push(`<span>יעד ב${esc(up.name)} עד סוף היום: <b>${cur.words.toLocaleString('he-IL')}</b> ${esc(up.unit)}</span>`);
+    const cw = cur.words || plUnitsBy(cur.date);
+    if (cw && up) tm.push(`<span>יעד ב${esc(up.name)} עד סוף היום: <b>${cw.toLocaleString('he-IL')}</b> ${esc(up.unit)}</span>`);
+    if (!cur.ms) plAutoMs(cur.date).forEach(x => tm.push(`<span class="ams">${esc(x)}</span>`));
+    if (plFree(cur) >= 0.5) tm.push(`<span>פנוי: ${plH(plFree(cur))} ש׳</span>`);
     if (cur.ms) tm.push(`<label class="ms${cur.msDone ? ' ok' : ''}"><input type="checkbox" data-pms="${cur.date}" ${cur.msDone ? 'checked' : ''}> ${esc(cur.ms)}</label>`);
     if (tm.length) h += `<div class="tmeta">${tm.join('')}</div>`;
     h += edRow(cur);
@@ -1711,17 +1728,20 @@ function planView(){
   if (missed.length && cur) h += `<div class="miss"><h3>נשאר מימים קודמים</h3>${missed.map(({ d, b }) => { const p = plProj(b.p);
     return `<div class="mrow" style="--c:${p.color}"><i class="tag"></i><span>${esc(p.name)} ${plH(b.h)} ש׳ · ${plName(d.date)} ${plShort(d.date)}</span><button class="mbtn" data-ppull="${d.date}|${b.id}">להיום</button></div>`; }).join('')}</div>`;
   h += `</section>`;
-  /* 2. יעד */
+  /* 2. יעד: התקופה הנוכחית (16 עד 15) */
+  const g = S.plan.goal, ck = plCycleStart(t), cs = plCycleStats(ck), pct = v => Math.min(100, v / g.amount * 100);
+  const left = Math.max(0, Math.round((parseD(cs.end) - parseD(t)) / 864e5));
+  if (g.amount) h += `<div class="pv-card pv-goal"><div class="gl"><b>${plNis(cs.done)}</b><span>מתוך ${plNis(g.amount)}</span><span class="sp"></span><span>עד ${plShort(cs.end)} · עוד ${left} ימים</span></div>
+    <div class="gbar" aria-hidden="true"><i style="width:${pct(cs.done)}%;background:var(--accent)"></i><i style="width:${Math.max(0, pct(cs.planned) - pct(cs.done))}%;background:var(--accent);opacity:.3"></i></div>
+    <div class="gsub">מתוכנן בתקופה: ${plNis(cs.planned)}${cs.planned >= g.amount ? ' · היעד מכוסה' : ' · חסר ' + plNis(g.amount - cs.planned)}</div></div>`;
   const st = {}; S.plan.projects.forEach(p => st[p.id] = { plan:0, done:0 });
   S.plan.days.forEach(d => d.blocks.forEach(b => { if (!st[b.p]) return; st[b.p].plan += +b.h; if (b.done) st[b.p].done += +b.h; }));
-  const work = S.plan.projects.filter(p => !p.free), part = p => st[p.id].plan ? p.amount * st[p.id].done / st[p.id].plan : 0;
-  const g = S.plan.goal, total = g.before + work.reduce((a, p) => a + part(p), 0), left = g.date ? Math.max(0, Math.round((parseD(g.date) - parseD(t)) / 864e5)) : 0, pct = v => Math.min(100, v / g.amount * 100);
-  if (g.amount) h += `<div class="pv-card pv-goal"><div class="gl"><b>${plNis(total)}</b><span>מתוך ${plNis(g.amount)}</span><span class="sp"></span><span>עוד ${left} ימים</span></div>
-    <div class="gbar" aria-hidden="true"><i style="width:${pct(g.before)}%;background:#8A94A6"></i>${work.map(p => `<i style="width:${pct(part(p))}%;background:${p.color}"></i>`).join('')}</div></div>`;
   /* 3. הימים הבאים */
   const dayHtml = d => { const hp = plSum(d.blocks), hd = plSum(d.blocks, true);
     const chips = d.blocks.map(b => { const p = plProj(b.p); return `<span class="pchip${b.done ? ' done' : ''}${p.free ? ' free' : ''}" style="--c:${p.color}" data-pd="${d.date}" data-pb="${b.id}" role="button" tabindex="0" aria-pressed="${b.done}"><span class="d"></span><span class="cn">${esc(p.name)}</span> <span class="hh">${plH(b.h)}</span>${edB}</span>`; }).join('');
-    const meta = []; if (d.words) meta.push(`<span>${d.words.toLocaleString('he-IL')} ${esc((plUnitProj() || {}).unit || '')}</span>`); if (d.ms) meta.push(`<span class="m${d.msDone ? ' ok' : ''}">${esc(d.ms)}</span>`);
+    const meta = []; const dw = d.words || plUnitsBy(d.date); if (dw) meta.push(`<span>${dw.toLocaleString('he-IL')} ${esc((plUnitProj() || {}).unit || '')}</span>`);
+    if (!d.ms) plAutoMs(d.date).forEach(x => meta.push(`<span class="m">${esc(x)}</span>`));
+    if (d.date >= t && plFree(d) >= 0.5) meta.push(`<span>פנוי ${plH(plFree(d))} ש׳</span>`); if (d.ms) meta.push(`<span class="m${d.msDone ? ' ok' : ''}">${esc(d.ms)}</span>`);
     return `<article class="pv-card pv-day"><div class="dh"><h3>${plName(d.date)}<small>${plShort(d.date)}</small></h3><span class="dsum">${hp ? plH(hd) + '/' + plH(hp) + ' ש׳' : ''}</span></div>
       <div class="pchips">${chips}<button class="ed addb" data-padd="${d.date}">+ בלוק</button></div>${meta.length ? `<div class="dmeta">${meta.join('')}</div>` : ''}${edRow(d)}</article>`; };
   if (future.length) h += `<div class="pv-sec">הימים הבאים<span>${plH(future.reduce((a, d) => a + plSum(d.blocks), 0))} שעות</span></div><div class="pv-days">${future.map(dayHtml).join('')}</div>`;
@@ -1738,32 +1758,112 @@ function planView(){
 let plMode = 'main', plMonth = '';
 const PL_COLORS = ['#2F6FD6','#1E8E3E','#C0284A','#6E64B8','#E8710A','#0F9D9A','#B0802B','#8A94A6'];
 const PL_MONTHS = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
-const plEmpty = () => ({ goal:{ amount:0, date:'', before:0 }, projects:[], days:[] });
+const plEmpty = () => ({ v:2, goal:{ amount:0, startDay:16, before:0, beforeKey:'' }, week:PL_WEEK_DEF.slice(), projects:[], days:[] });
 const plScheduled = id => S.plan.days.reduce((a, d) => a + d.blocks.filter(b => b.p === id).reduce((x, b) => x + +b.h, 0), 0);
 const plEst = p => (p.hours != null && p.hours !== '') ? +p.hours : plScheduled(p.id);
 const plUnitProj = () => S.plan.projects.find(p => p.unit && +p.target);
 function plHeadBack(title){ return `<div class="pv-head"><button class="pv-tbtn" data-pmode="main" aria-label="חזרה">→ חזרה</button><h1 style="text-align:center">${title}</h1><span style="width:72px"></span></div>`; }
 
+/* ---------- לוח עבודה: תקופות יעד ושיבוץ אוטומטי ---------- */
+const PL_WEEK_DEF = [0, 3, 3, 6, 6, 2, 0];   // ראשון..שבת
+function plCycleStart(date){
+  const sd = +(S.plan.goal.startDay || 16), d = parseD(date);
+  let y = d.getFullYear(), m = d.getMonth();
+  if (d.getDate() < sd){ m--; if (m < 0){ m = 11; y--; } }
+  return y + '-' + pad(m + 1) + '-' + pad(sd);
+}
+function plCycleEnd(start){ const d = parseD(start); return ymd(new Date(d.getFullYear(), d.getMonth() + 1, +(S.plan.goal.startDay || 16) - 1, 12)); }
+const plRate = p => { const e = plEst(p); return p && !p.free && e ? (+p.amount || 0) / e : 0; };
+const plBefore = k => k === S.plan.goal.beforeKey ? (+S.plan.goal.before || 0) : 0;
+function plMigrate(){
+  const pl = S.plan; if (pl.v >= 2) return false;
+  pl.week = pl.week || PL_WEEK_DEF.slice();
+  pl.goal.startDay = 16;
+  pl.goal.beforeKey = plCycleStart(today());
+  const freeIds = pl.projects.filter(p => p.free).map(p => p.id);
+  pl.projects = pl.projects.filter(p => !p.free);
+  pl.days.forEach(d => { d.blocks = d.blocks.filter(b => !freeIds.includes(b.p) || b.done); });
+  pl.projects.forEach(p => { if (p.maxRun == null) p.maxRun = p.id === 'lu' ? 1 : p.id === 'vd' ? 4 : 3; });
+  pl.days = pl.days.filter(d => d.blocks.length || d.ms || d.words);
+  pl.v = 2; return true;
+}
+/* שיבוץ: מוחק בלוקים אוטומטיים עתידיים שלא בוצעו, ומשבץ מחדש את השעות שנשארו */
+function plSchedule(){
+  const pl = S.plan, t = today(), H = 0.5, goal = +pl.goal.amount || 0;
+  pl.days.forEach(d => { if (d.date >= t) d.blocks = d.blocks.filter(b => !b.auto || b.done); });
+  const rem = {}; pl.projects.forEach(p => { rem[p.id] = (p.hours != null && p.hours !== '') ? Math.max(0, +p.hours - plScheduled(p.id)) : 0; });
+  const queue = pl.projects.filter(p => !p.free && rem[p.id] > 1e-9)
+    .sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || pl.projects.indexOf(a) - pl.projects.indexOf(b));
+  const inc = {}; const addInc = (date, p, h) => { const k = plCycleStart(date); inc[k] = (inc[k] || 0) + h * plRate(p); };
+  pl.days.forEach(d => d.blocks.forEach(b => addInc(d.date, plProj(b.p), +b.h)));
+  const full = k => goal && (inc[k] || 0) + plBefore(k) >= goal - 0.5;
+  const d = parseD(t);
+  for (let i = 0; i < 730 && queue.some(p => rem[p.id] > 1e-9); i++, d.setDate(d.getDate() + 1)){
+    const date = ymd(d), cap = plCap(date); if (!cap) continue;
+    const k = plCycleStart(date); if (full(k)) continue;
+    let day = plDay(date); let left = cap - (day ? plSum(day.blocks) : 0); if (left < H) continue;
+    let guard = 0, placed = true;
+    while (left >= H && placed && guard++ < 40 && !full(k)){
+      placed = false;
+      const act = queue.filter(p => rem[p.id] > 1e-9);
+      for (const p of act){
+        if (left < H || full(k)) break;
+        const last = day && day.blocks[day.blocks.length - 1];
+        if (last && last.p === p.id && act.length > 1) continue;
+        let h = Math.min(Math.max(H, +p.maxRun || cap), rem[p.id], left);
+        h = rem[p.id] < H ? rem[p.id] : Math.floor(h * 2) / 2; if (h <= 0) continue;
+        if (!day){ day = { date, words:0, ms:'', msDone:false, blocks:[] }; pl.days.push(day); }
+        day.blocks.push({ id:uid(), p:p.id, h, done:false, auto:true });
+        rem[p.id] -= h; left -= h; addInc(date, p, h); placed = true;
+      }
+    }
+  }
+  pl.days = pl.days.filter(x => x.blocks.length || x.ms || x.words || x.cap != null);
+}
+/* היום האחרון של כל פרויקט, יעד יחידות מצטבר, ושעות פנויות */
+function plLastDays(){ const m = {}; plSorted().forEach(d => d.blocks.forEach(b => { m[b.p] = d.date; })); return m; }
+function plAutoMs(date){ const ld = plLastDays(); return S.plan.projects.filter(p => ld[p.id] === date).map(p => 'לסיים את ' + (p.name || 'הפרויקט')); }
+function plUnitsBy(date){
+  const up = plUnitProj(); if (!up) return 0; const est = plEst(up); if (!est) return 0;
+  const has = (plDay(date) || { blocks:[] }).blocks.some(b => b.p === up.id); if (!has) return 0;
+  let cum = 0; plSorted().forEach(d => { if (d.date <= date) d.blocks.forEach(b => { if (b.p === up.id) cum += +b.h; }); });
+  return Math.round(+up.target * Math.min(1, cum / est) / 100) * 100;
+}
+const plWeekCap = date => +(S.plan.week || PL_WEEK_DEF)[parseD(date).getDay()] || 0;
+const plCap = date => { const d = plDay(date); return d && d.cap != null ? +d.cap : plWeekCap(date); };
+const plFree = d => Math.max(0, plCap(d.date) - plSum(d.blocks));
+function plCycleStats(k){
+  const end = plCycleEnd(k); let done = plBefore(k), planned = plBefore(k);
+  S.plan.days.forEach(d => { if (d.date < k || d.date > end) return; d.blocks.forEach(b => { const v = +b.h * plRate(plProj(b.p)); planned += v; if (b.done) done += v; }); });
+  return { done, planned, end };
+}
+
 function plSettingsView(){
-  const g = S.plan.goal;
+  const g = S.plan.goal, t = today(), ck = plCycleStart(t), cs = plCycleStats(ck), ld = plLastDays();
+  const wk = S.plan.week || PL_WEEK_DEF;
   let h = `<div class="pv">${plHeadBack('הגדרות הלוח')}`;
-  h += `<section class="pv-card pv-set"><h2>יעד</h2>
-    <label class="pf"><span>סכום היעד (₪)</span><input type="number" inputmode="numeric" data-pg="amount" value="${g.amount || ''}"></label>
-    <label class="pf"><span>תאריך היעד</span><input type="date" data-pg="date" value="${esc(g.date || '')}"></label>
-    <label class="pf"><span>הורווח לפני תחילת הלוח (₪)</span><input type="number" inputmode="numeric" data-pg="before" value="${g.before || ''}"></label></section>`;
-  h += `<div class="pv-sec">פרויקטים<span></span></div><div class="pv-days">`;
-  h += S.plan.projects.map(p => { const sch = plScheduled(p.id), est = plEst(p), rate = !p.free && est ? p.amount / est : 0;
+  h += `<section class="pv-card pv-set"><h2>יעד חודשי</h2>
+    <label class="pf"><span>סכום היעד לכל תקופה (₪)</span><input type="number" inputmode="numeric" data-pg="amount" value="${g.amount || ''}"></label>
+    <p class="pnote">היעד מתחדש ב-16 בכל חודש. התקופה הנוכחית: ${plShort(ck)} עד ${plShort(cs.end)}. כשההכנסה המתוכננת בתקופה מגיעה ליעד, השיבוץ ממשיך מהתקופה הבאה.</p>
+    <label class="pf"><span>הורווח בתקופה הנוכחית מחוץ ללוח (₪)</span><input type="number" inputmode="numeric" data-pg="before" value="${g.beforeKey === ck ? (g.before || '') : ''}"></label></section>`;
+  h += `<section class="pv-card pv-set"><h2>ימי עבודה</h2><p class="pnote">כמה שעות לעבוד בכל יום. 0 = לא עובדים.</p>
+    <div class="pweek">${PL_DAYS.map((n, i) => `<label><span>${n}</span><input type="number" inputmode="decimal" step="0.5" min="0" max="16" data-pwk="${i}" value="${wk[i] || 0}"></label>`).join('')}</div></section>`;
+  h += `<div class="pv-sec">פרויקטים<span>לפי סדר העדיפות: דדליין קרוב קודם</span></div><div class="pv-days">`;
+  h += S.plan.projects.filter(p => !p.free).map(p => { const sch = plScheduled(p.id), est = plEst(p), rate = plRate(p), last = ld[p.id], late = p.deadline && last && last > p.deadline, short = est && sch < est - 0.01;
     return `<section class="pv-card pv-set pj" style="--c:${p.color}" data-pp="${p.id}">
       <div class="prow2"><input class="pname" data-pf="name" value="${esc(p.name)}" aria-label="שם הפרויקט" placeholder="שם הפרויקט"><button class="eb" data-pdelp="${p.id}" aria-label="מחק פרויקט">×</button></div>
       <div class="pcolors">${PL_COLORS.map(c => `<button class="pcol${c === p.color ? ' on' : ''}" style="background:${c}" data-pcol="${c}" aria-label="צבע"></button>`).join('')}</div>
       <div class="pgrid">
         <label class="pf"><span>סכום (₪)</span><input type="number" inputmode="numeric" data-pf="amount" value="${p.amount || ''}"></label>
-        <label class="pf"><span>הערכת שעות</span><input type="number" inputmode="decimal" step="0.5" data-pf="hours" value="${p.hours != null ? p.hours : ''}" placeholder="${plH(sch)}"></label>
+        <label class="pf"><span>הערכת שעות</span><input type="number" inputmode="decimal" step="0.5" data-pf="hours" value="${p.hours != null ? p.hours : ''}"></label>
+        <label class="pf"><span>שעות ברצף לכל היותר</span><input type="number" inputmode="decimal" step="0.5" data-pf="maxRun" value="${p.maxRun || ''}" placeholder="ללא הגבלה"></label>
+        <label class="pf"><span>דדליין (רשות)</span><input type="date" data-pf="deadline" value="${esc(p.deadline || '')}"></label>
         <label class="pf"><span>יחידה (רשות)</span><input data-pf="unit" value="${esc(p.unit || '')}" placeholder="מילים, עמודים…"></label>
         <label class="pf"><span>יעד ביחידות</span><input type="number" inputmode="numeric" data-pf="target" value="${p.target || ''}"></label>
       </div>
-      <label class="pchk"><input type="checkbox" data-pf="free" ${p.free ? 'checked' : ''}> זמן פנוי (לא נספר כהכנסה)</label>
-      <p class="pinfo"><span>שובצו בלוח: <b>${plH(sch)}</b>${est ? ' מתוך ' + plH(est) : ''} שעות</span>${est && sch < est ? `<span class="left">עוד ${plH(est - sch)} לשבץ</span>` : ''}${rate ? `<span>כ-${plNis(rate)} לשעה</span>` : ''}</p>
+      <p class="pinfo"><span>שובצו: <b>${plH(sch)}</b>${est ? ' מתוך ' + plH(est) : ''} שעות</span>${last ? `<span>מסתיים ב${plName(last)} ${plShort(last)}</span>` : ''}${rate ? `<span>כ-${plNis(rate)} לשעה</span>` : ''}</p>
+      ${late ? `<p class="pwarn">לא נכנס עד הדדליין (${plShort(p.deadline)}). אפשר להוסיף שעות עבודה בימים, או להקדים אותו.</p>` : ''}
+      ${!est ? `<p class="pwarn">צריך להזין הערכת שעות כדי שצלול ישבץ את הפרויקט.</p>` : short && !late ? `<p class="pwarn">${plH(est - sch)} שעות עוד לא נכנסו ללוח.</p>` : ''}
     </section>`; }).join('');
   h += `</div><button class="pv-add" data-paddp>+ פרויקט חדש</button></div>`;
   return h;
@@ -1780,10 +1880,14 @@ function plMonthView(){
   for (let d = 1; d <= days; d++){
     const date = y + '-' + pad(m) + '-' + pad(d), dd = plDay(date), hrs = dd ? plSum(dd.blocks) : 0;
     const dots = dd ? [...new Set(dd.blocks.map(b => b.p))].map(id => `<i style="background:${plProj(id).color}"></i>`).join('') : '';
-    h += `<button class="mcell${date === t ? ' today' : ''}${date < t ? ' past' : ''}${dd && dd.ms ? ' ms' : ''}" data-pday="${date}"><span class="n">${d}</span><span class="dots">${dots}</span>${hrs ? `<span class="hs">${plH(hrs)}</span>` : ''}</button>`;
+    const cyc = d === +(S.plan.goal.startDay || 16), ov = dd && dd.cap != null;
+    h += `<button class="mcell${date === t ? ' today' : ''}${date < t ? ' past' : ''}${(dd && dd.ms) || plAutoMs(date).length ? ' ms' : ''}${cyc ? ' cyc' : ''}${ov ? ' ov' : ''}" data-pday="${date}"><span class="n">${d}</span><span class="dots">${dots}</span>${hrs ? `<span class="hs">${plH(hrs)}</span>` : ''}</button>`;
   }
   h += `</div></section>`;
   const inMonth = S.plan.days.filter(d => d.date.startsWith(plMonth)), tot = inMonth.reduce((a, d) => a + plSum(d.blocks), 0);
+  if (+S.plan.goal.amount){ const ks = [plCycleStart(plMonth + '-01'), plCycleStart(plMonth + '-' + pad(+(S.plan.goal.startDay || 16)))];
+    h += `<div class="pv-days" style="margin-top:10px">${[...new Set(ks)].map(k => { const c = plCycleStats(k);
+      return `<div class="pv-card pj" style="--c:var(--accent)"><h3>יעד ${plShort(k)}–${plShort(c.end)}<small>מתוכנן ${plNis(c.planned)} מתוך ${plNis(S.plan.goal.amount)}</small></h3></div>`; }).join('')}</div>`; }
   h += `<p class="pv-hint">לחיצה על יום פותחת אותו לעריכה.${tot ? ' בחודש הזה: ' + plH(tot) + ' שעות.' : ''}</p>`;
   h += `<div class="pv-days">${S.plan.projects.map(p => { const sch = plScheduled(p.id), est = plEst(p);
     return `<div class="pv-card pj" style="--c:${p.color}"><h3>${esc(p.name)}<small>שובצו ${plH(sch)}${est ? ' מתוך ' + plH(est) : ''} שעות</small></h3></div>`; }).join('')}</div></div>`;
@@ -1796,6 +1900,7 @@ function plDaySheet(date){
   const up = plUnitProj();
   const html = `<div class="pv-scrim"></div><div class="pv-sheet" role="dialog" aria-label="עריכת יום">
     <h4>${plName(date)} ${plShort(date)}</h4>
+    <label class="dscap"><span>שעות עבודה ביום הזה</span><input type="number" inputmode="decimal" step="0.5" min="0" max="16" data-dscap value="${d.cap != null ? d.cap : ''}" placeholder="${plH(plWeekCap(date))}"><small>${d.cap != null ? 'שינוי חד-פעמי · <button class="lnk" data-dscapreset>חזרה ל-' + plH(plWeekCap(date)) + '</button>' : 'לפי ימי העבודה. אפשר לשנות ליום הזה בלבד.'}</small></label>
     <div class="dsl">${d.blocks.length ? d.blocks.map(b => { const p = plProj(b.p);
       return `<div class="dsr" style="--c:${p.color}"><i class="tag"></i><span class="nm">${esc(p.name)}</span><button class="eb" data-dsh="${b.id}|-0.5">−</button><b>${plH(b.h)}</b><button class="eb" data-dsh="${b.id}|0.5">+</button><button class="eb" data-dsdel="${b.id}" aria-label="מחק">×</button></div>`; }).join('') : '<p class="pv-hint" style="color:var(--muted)">אין עדיין בלוקים ביום הזה.</p>'}</div>
     <div class="dsadd">${S.plan.projects.map(p => `<button style="--c:${p.color}" data-dsadd="${p.id}">+ ${esc(p.name)}</button>`).join('') || '<span class="pv-hint" style="color:var(--muted)">קודם הוסף פרויקטים בהגדרות הלוח.</span>'}</div>
@@ -1804,18 +1909,20 @@ function plDaySheet(date){
   document.body.insertAdjacentHTML('beforeend', html);
   const sh = document.querySelector('.pv-sheet');
   const get = () => { let x = plDay(date); if (!x){ x = { date, words:0, ms:'', msDone:false, blocks:[] }; S.plan.days.push(x); } return x; };
-  const tidy = () => { const x = plDay(date); if (x && !x.blocks.length && !x.ms && !x.words) S.plan.days = S.plan.days.filter(z => z !== x); };
+  const tidy = () => { const x = plDay(date); if (x && !x.blocks.length && !x.ms && !x.words && x.cap == null) S.plan.days = S.plan.days.filter(z => z !== x); };
   const redo = () => { tidy(); plSave(); plDaySheet(date); };
   document.querySelector('.pv-scrim').onclick = () => { document.querySelector('.pv-scrim')?.remove(); sh.remove(); };
   sh.onclick = e => {
     const t = e.target;
     if (t.closest('[data-dsclose]')){ document.querySelector('.pv-scrim')?.remove(); sh.remove(); return; }
+    if (t.closest('[data-dscapreset]')){ const x = get(); delete x.cap; plSchedule(); redo(); toast('הלוח סודר מחדש'); return; }
     const a = t.closest('[data-dsadd]'); if (a){ get().blocks.push({ id:uid(), p:a.dataset.dsadd, h:1, done:false }); redo(); return; }
-    const hh = t.closest('[data-dsh]'); if (hh){ const [id, dlt] = hh.dataset.dsh.split('|'); const b = get().blocks.find(x => x.id === id); if (b){ b.h = Math.max(0.5, +b.h + +dlt); redo(); } return; }
+    const hh = t.closest('[data-dsh]'); if (hh){ const [id, dlt] = hh.dataset.dsh.split('|'); const b = get().blocks.find(x => x.id === id); if (b){ b.h = Math.max(0.5, +b.h + +dlt); b.auto = false; redo(); } return; }
     const dl = t.closest('[data-dsdel]'); if (dl){ const x = get(); x.blocks = x.blocks.filter(b => b.id !== dl.dataset.dsdel); redo(); return; }
   };
   sh.onchange = e => {
     const t = e.target;
+    if (t.matches('[data-dscap]')){ const x = get(); if (t.value === '') delete x.cap; else x.cap = Math.max(0, +t.value || 0); plSchedule(); redo(); toast('הלוח סודר מחדש'); return; }
     if (t.matches('[data-dsms]')){ get().ms = t.value.trim(); tidy(); plSave(); }
     if (t.matches('[data-dswords]')){ get().words = +t.value || 0; tidy(); plSave(); }
   };
@@ -1828,21 +1935,22 @@ document.addEventListener('click', e => {
   const md = t.closest('[data-pmode]'); if (md){ plMode = md.dataset.pmode; plEdit = false; render(); window.scrollTo && window.scrollTo(0, 0); return; }
   const mn = t.closest('[data-pmon]'); if (mn){ const [y, m] = plMonth.split('-').map(Number), d = new Date(y, m - 1 + +mn.dataset.pmon, 1); plMonth = d.getFullYear() + '-' + pad(d.getMonth() + 1); render(); return; }
   const dy = t.closest('[data-pday]'); if (dy){ plDaySheet(dy.dataset.pday); return; }
-  if (t.closest('[data-paddp]')){ const used = S.plan.projects.map(p => p.color); S.plan.projects.push({ id:uid(), name:'', color:PL_COLORS.find(c => !used.includes(c)) || PL_COLORS[0], amount:0 }); plSave();
+  if (t.closest('[data-paddp]')){ const used = S.plan.projects.map(p => p.color); S.plan.projects.push({ id:uid(), name:'', color:PL_COLORS.find(c => !used.includes(c)) || PL_COLORS[0], amount:0, hours:null, maxRun:2 }); plSave();
     setTimeout(() => { const ins = document.querySelectorAll('.pname'); ins[ins.length - 1]?.focus(); }, 60); return; }
   const dp = t.closest('[data-pdelp]'); if (dp){ const id = dp.dataset.pdelp, before = plSnap(), n = plScheduled(id);
     S.plan.projects = S.plan.projects.filter(p => p.id !== id); S.plan.days.forEach(d => d.blocks = d.blocks.filter(b => b.p !== id));
-    plSave(); toast(n ? 'הפרויקט נמחק, עם ' + plH(n) + ' שעות שהיו משובצות לו' : 'הפרויקט נמחק', plRestore(before)); return; }
+    plSchedule(); plSave(); toast(n ? 'הפרויקט נמחק, עם ' + plH(n) + ' שעות שהיו משובצות לו' : 'הפרויקט נמחק', plRestore(before)); return; }
   const pc = t.closest('[data-pcol]'); if (pc){ const p = S.plan.projects.find(x => x.id === pc.closest('[data-pp]').dataset.pp); p.color = pc.dataset.pcol; plSave(); return; }
 });
 document.addEventListener('change', e => {
   const t = e.target; if (!S.plan || !t.closest || !t.closest('.pv')) return;
-  if (t.dataset.pg){ const k = t.dataset.pg; S.plan.goal[k] = k === 'date' ? t.value : (+t.value || 0); plSave(); return; }
+  if (t.dataset.pg){ const k = t.dataset.pg; if (k === 'before') S.plan.goal.beforeKey = plCycleStart(today()); S.plan.goal[k] = k === 'date' ? t.value : (+t.value || 0); plSchedule(); plSave(); return; }
+  if (t.dataset.pwk != null){ S.plan.week = (S.plan.week || PL_WEEK_DEF).slice(); S.plan.week[+t.dataset.pwk] = Math.max(0, +t.value || 0); plSchedule(); plSave(); return; }
   if (t.dataset.pf){ const p = S.plan.projects.find(x => x.id === t.closest('[data-pp]').dataset.pp); if (!p) return; const k = t.dataset.pf;
-    if (k === 'free') p.free = t.checked;
-    else if (k === 'name' || k === 'unit') p[k] = t.value.trim();
+    if (k === 'name' || k === 'unit' || k === 'deadline') p[k] = t.value.trim();
     else if (k === 'hours') p.hours = t.value === '' ? null : +t.value;
     else p[k] = +t.value || 0;
+    if (k !== 'name' && k !== 'unit') plSchedule();
     plSave(); }
 });
 
@@ -1859,7 +1967,7 @@ document.addEventListener('click', e => {
   const ms = t.closest('[data-pms]'); if (ms){ plDay(ms.dataset.pms).msDone = ms.checked; plSave(); return; }
   const pull = t.closest('[data-ppull]'); if (pull){ const [fd, id] = pull.dataset.ppull.split('|'), from = plDay(fd), b = from.blocks.find(x => x.id === id), before = plSnap();
     let to = plDay(today()); if (!to){ to = { date:today(), words:0, ms:'', msDone:false, blocks:[] }; S.plan.days.push(to); }
-    from.blocks = from.blocks.filter(x => x !== b); to.blocks.push(b); plSave(); toast('הועבר להיום', plRestore(before)); return; }
+    from.blocks = from.blocks.filter(x => x !== b); b.auto = false; to.blocks.push(b); plSave(); toast('הועבר להיום', plRestore(before)); return; }
   const add = t.closest('[data-padd]'); if (add){ const date = add.dataset.padd;
     plSheet('איזה בלוק להוסיף?', S.plan.projects.map(p => ({ l:p.name, c:p.color, p:p.id })), o => { const before = plSnap(); plDay(date).blocks.push({ id:uid(), p:o.p, h:1, done:false }); plSave(); toast('נוסף בלוק', plRestore(before)); }); return; }
   const el = t.closest('[data-pb]'); if (!el) return;
@@ -1867,10 +1975,10 @@ document.addEventListener('click', e => {
   const eb = t.closest('[data-pact]'), before = plSnap();
   if (eb){
     const a = eb.dataset.pact;
-    if (a === 'more'){ b.h = +b.h + 0.5; plSave(); }
-    else if (a === 'less'){ if (+b.h > 0.5){ b.h = +b.h - 0.5; plSave(); } }
+    if (a === 'more'){ b.h = +b.h + 0.5; b.auto = false; plSave(); }
+    else if (a === 'less'){ if (+b.h > 0.5){ b.h = +b.h - 0.5; b.auto = false; plSave(); } }
     else if (a === 'del'){ d.blocks = d.blocks.filter(x => x !== b); plSave(); toast('הבלוק נמחק', plRestore(before)); }
-    else if (a === 'move') plSheet('להעביר לאיזה יום?', plSorted().filter(x => x.date !== d.date && x.date >= today()).map(x => ({ l:plName(x.date) + ' ' + plShort(x.date), date:x.date })), o => { d.blocks = d.blocks.filter(x => x !== b); plDay(o.date).blocks.push(b); plSave(); toast('הועבר ל' + plName(o.date) + ' ' + plShort(o.date), plRestore(before)); });
+    else if (a === 'move') plSheet('להעביר לאיזה יום?', plSorted().filter(x => x.date !== d.date && x.date >= today()).map(x => ({ l:plName(x.date) + ' ' + plShort(x.date), date:x.date })), o => { d.blocks = d.blocks.filter(x => x !== b); b.auto = false; plDay(o.date).blocks.push(b); plSave(); toast('הועבר ל' + plName(o.date) + ' ' + plShort(o.date), plRestore(before)); });
     return;
   }
   if (!plEdit){ b.done = !b.done; plSave(); }
