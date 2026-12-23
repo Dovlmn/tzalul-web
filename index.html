@@ -233,6 +233,25 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .pv-sheet .dscap small{grid-column:1/-1;color:var(--muted);font-size:13.5px}
 .pv-sheet .lnk{border:0;background:none;color:var(--accent);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer;padding:0}
 .pv .mcell.ov{border-style:dashed;border-color:var(--accent)}
+.pv .lbls,.pv .mlbl{display:none}
+@media (min-width:1100px){
+  .pv{max-width:1180px}
+  .pv-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
+  .pv-c1{position:sticky;top:8px}
+  .pv-c2>.pv-sec:first-child{margin-top:4px}
+  .pv-c2 .pv-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pv-c2 .pv-more .pv-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pv-mwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+  .pv .mcell{min-height:104px;align-items:stretch;text-align:start;padding:6px}
+  .pv .mcell .n{align-self:flex-start}
+  .pv .mcell .dots,.pv .mcell .hs{display:none}
+  .pv .lbls{display:flex;flex-direction:column;gap:2px}
+  .pv .lbls i{font-style:normal;font-size:12px;line-height:1.35;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--ink);border-inline-start:3px solid var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pv .mlbl{display:block;font-size:11.5px;color:var(--danger);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .pv-mside .pv-hint{margin-top:0}
+  .pv-set .pgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pv-c2 .pv-days:has(.pv-set){grid-template-columns:minmax(0,1fr)}
+}
 .tbrand{display:none;align-items:center;gap:5px;color:var(--canvas-ink);opacity:.92;flex:none;padding-inline:4px 6px}
 .tbrand b{font-weight:300;font-size:14px;letter-spacing:.32em}
 .topbar{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:12px}
@@ -1707,7 +1726,7 @@ function planView(){
   const edRow = d => plEdit ? `<div class="edrow"><input class="n" data-pmsin="${d.date}" value="${esc(d.ms || '')}" placeholder="אבן דרך ליום הזה" aria-label="אבן דרך"><input class="w" type="number" inputmode="numeric" data-pwords="${d.date}" value="${d.words || ''}" placeholder="יעד מילים" aria-label="יעד מילים"></div>` : '';
   let h = `<div class="pv${plEdit ? ' editing' : ''}"><div class="pv-head"><h1>לוח עבודה</h1><button class="pv-tbtn" data-pmode="month">חודש</button><button class="pv-tbtn" data-pmode="settings" aria-label="הגדרות הלוח">⚙</button><button class="pv-tbtn" data-pedit aria-pressed="${plEdit}">${plEdit ? 'סיום' : 'עריכה'}</button></div>`;
   /* 1. היום */
-  h += `<section class="pv-card pv-today">`;
+  h += `<div class="pv-main"><div class="pv-c1"><section class="pv-card pv-today">`;
   if (cur){
     const isT = cur.date === t, hp = plSum(cur.blocks), hd = plSum(cur.blocks, true);
     h += `<div class="kick"><h2>${isT ? 'היום' : 'הבא: ' + plName(cur.date)}<small>${isT ? plName(cur.date) + ' ' : ''}${plShort(cur.date)}</small></h2>${hp ? `<span class="prog"><b>${plH(hd)}</b> מתוך ${plH(hp)} שעות</span>` : ''}</div>`;
@@ -1736,6 +1755,7 @@ function planView(){
     <div class="gsub">מתוכנן בתקופה: ${plNis(cs.planned)}${cs.planned >= g.amount ? ' · היעד מכוסה' : ' · חסר ' + plNis(g.amount - cs.planned)}</div></div>`;
   const st = {}; S.plan.projects.forEach(p => st[p.id] = { plan:0, done:0 });
   S.plan.days.forEach(d => d.blocks.forEach(b => { if (!st[b.p]) return; st[b.p].plan += +b.h; if (b.done) st[b.p].done += +b.h; }));
+  h += `</div><div class="pv-c2">`;
   /* 3. הימים הבאים */
   const dayHtml = d => { const hp = plSum(d.blocks), hd = plSum(d.blocks, true);
     const chips = d.blocks.map(b => { const p = plProj(b.p); return `<span class="pchip${b.done ? ' done' : ''}${p.free ? ' free' : ''}" style="--c:${p.color}" data-pd="${d.date}" data-pb="${b.id}" role="button" tabindex="0" aria-pressed="${b.done}"><span class="d"></span><span class="cn">${esc(p.name)}</span> <span class="hh">${plH(b.h)}</span>${edB}</span>`; }).join('');
@@ -1752,7 +1772,7 @@ function planView(){
       const rate = !p.free && plEst(p) ? `<span>כ-${plNis(p.amount / plEst(p))} לשעה</span>` : '';
       return `<div class="pv-card pj" style="--c:${p.color}"><h3>${esc(p.name || 'ללא שם')}<small>${plNis(p.amount)}${p.note ? ' · ' + esc(p.note) : ''}</small></h3><div class="pbar"><i style="width:${w}%"></i></div><p><span>שעות: ${plH(x.done)} מתוך ${plH(x.plan)}</span>${words}${rate}</p></div>`; }).join('')}
     <div class="pv-card pj" style="--c:#8A94A6"><h3>לפני הלוח<small>${plNis(g.before)}</small></h3></div></div></details>`;
-  return h + `</div>`;
+  return h + `</div></div></div>`;
 }
 /* ---------- לוח עבודה: הגדרות ותצוגת חודש ---------- */
 let plMode = 'main', plMonth = '';
@@ -1842,12 +1862,14 @@ function plSettingsView(){
   const g = S.plan.goal, t = today(), ck = plCycleStart(t), cs = plCycleStats(ck), ld = plLastDays();
   const wk = S.plan.week || PL_WEEK_DEF;
   let h = `<div class="pv">${plHeadBack('הגדרות הלוח')}`;
+  h += `<div class="pv-main"><div class="pv-c1">`;
   h += `<section class="pv-card pv-set"><h2>יעד חודשי</h2>
     <label class="pf"><span>סכום היעד לכל תקופה (₪)</span><input type="number" inputmode="numeric" data-pg="amount" value="${g.amount || ''}"></label>
     <p class="pnote">היעד מתחדש ב-16 בכל חודש. התקופה הנוכחית: ${plShort(ck)} עד ${plShort(cs.end)}. כשההכנסה המתוכננת בתקופה מגיעה ליעד, השיבוץ ממשיך מהתקופה הבאה.</p>
     <label class="pf"><span>הורווח בתקופה הנוכחית מחוץ ללוח (₪)</span><input type="number" inputmode="numeric" data-pg="before" value="${g.beforeKey === ck ? (g.before || '') : ''}"></label></section>`;
   h += `<section class="pv-card pv-set"><h2>ימי עבודה</h2><p class="pnote">כמה שעות לעבוד בכל יום. 0 = לא עובדים.</p>
     <div class="pweek">${PL_DAYS.map((n, i) => `<label><span>${n}</span><input type="number" inputmode="decimal" step="0.5" min="0" max="16" data-pwk="${i}" value="${wk[i] || 0}"></label>`).join('')}</div></section>`;
+  h += `</div><div class="pv-c2">`;
   h += `<div class="pv-sec">פרויקטים<span>לפי סדר העדיפות: דדליין קרוב קודם</span></div><div class="pv-days">`;
   h += S.plan.projects.filter(p => !p.free).map(p => { const sch = plScheduled(p.id), est = plEst(p), rate = plRate(p), last = ld[p.id], late = p.deadline && last && last > p.deadline, short = est && sch < est - 0.01;
     return `<section class="pv-card pv-set pj" style="--c:${p.color}" data-pp="${p.id}">
@@ -1865,7 +1887,7 @@ function plSettingsView(){
       ${late ? `<p class="pwarn">לא נכנס עד הדדליין (${plShort(p.deadline)}). אפשר להוסיף שעות עבודה בימים, או להקדים אותו.</p>` : ''}
       ${!est ? `<p class="pwarn">צריך להזין הערכת שעות כדי שצלול ישבץ את הפרויקט.</p>` : short && !late ? `<p class="pwarn">${plH(est - sch)} שעות עוד לא נכנסו ללוח.</p>` : ''}
     </section>`; }).join('');
-  h += `</div><button class="pv-add" data-paddp>+ פרויקט חדש</button></div>`;
+  h += `</div><button class="pv-add" data-paddp>+ פרויקט חדש</button></div></div></div>`;
   return h;
 }
 
@@ -1873,7 +1895,7 @@ function plMonthView(){
   const t = today();
   if (!plMonth) plMonth = t.slice(0, 7);
   const [y, m] = plMonth.split('-').map(Number), first = new Date(y, m - 1, 1, 12), days = new Date(y, m, 0).getDate();
-  let h = `<div class="pv">${plHeadBack('תכנון לפי חודש')}<section class="pv-card pv-month">
+  let h = `<div class="pv">${plHeadBack('תכנון לפי חודש')}<div class="pv-mwrap"><section class="pv-card pv-month">
     <div class="mnav"><button class="eb" data-pmon="-1" aria-label="החודש הקודם">‹</button><h2>${PL_MONTHS[m - 1]} ${y}</h2><button class="eb" data-pmon="1" aria-label="החודש הבא">›</button></div>
     <div class="mgrid">${['א','ב','ג','ד','ה','ו','ש'].map(d => `<b>${d}</b>`).join('')}`;
   for (let i = 0; i < first.getDay(); i++) h += `<span></span>`;
@@ -1881,9 +1903,9 @@ function plMonthView(){
     const date = y + '-' + pad(m) + '-' + pad(d), dd = plDay(date), hrs = dd ? plSum(dd.blocks) : 0;
     const dots = dd ? [...new Set(dd.blocks.map(b => b.p))].map(id => `<i style="background:${plProj(id).color}"></i>`).join('') : '';
     const cyc = d === +(S.plan.goal.startDay || 16), ov = dd && dd.cap != null;
-    h += `<button class="mcell${date === t ? ' today' : ''}${date < t ? ' past' : ''}${(dd && dd.ms) || plAutoMs(date).length ? ' ms' : ''}${cyc ? ' cyc' : ''}${ov ? ' ov' : ''}" data-pday="${date}"><span class="n">${d}</span><span class="dots">${dots}</span>${hrs ? `<span class="hs">${plH(hrs)}</span>` : ''}</button>`;
+    h += `<button class="mcell${date === t ? ' today' : ''}${date < t ? ' past' : ''}${(dd && dd.ms) || plAutoMs(date).length ? ' ms' : ''}${cyc ? ' cyc' : ''}${ov ? ' ov' : ''}" data-pday="${date}"><span class="n">${d}</span><span class="dots">${dots}</span>${hrs ? `<span class="hs">${plH(hrs)}</span>` : ''}${dd && dd.blocks.length ? `<span class="lbls">${dd.blocks.map(b => { const pp = plProj(b.p); return `<i style="--c:${pp.color}">${esc(pp.name)} ${plH(b.h)}</i>`; }).join('')}</span>` : ''}${(dd && dd.ms) || plAutoMs(date)[0] ? `<span class="mlbl">${esc((dd && dd.ms) || plAutoMs(date)[0])}</span>` : ''}</button>`;
   }
-  h += `</div></section>`;
+  h += `</div></section><div class="pv-mside">`;
   const inMonth = S.plan.days.filter(d => d.date.startsWith(plMonth)), tot = inMonth.reduce((a, d) => a + plSum(d.blocks), 0);
   if (+S.plan.goal.amount){ const ks = [plCycleStart(plMonth + '-01'), plCycleStart(plMonth + '-' + pad(+(S.plan.goal.startDay || 16)))];
     h += `<div class="pv-days" style="margin-top:10px">${[...new Set(ks)].map(k => { const c = plCycleStats(k);
@@ -1891,6 +1913,7 @@ function plMonthView(){
   h += `<p class="pv-hint">לחיצה על יום פותחת אותו לעריכה.${tot ? ' בחודש הזה: ' + plH(tot) + ' שעות.' : ''}</p>`;
   h += `<div class="pv-days">${S.plan.projects.map(p => { const sch = plScheduled(p.id), est = plEst(p);
     return `<div class="pv-card pj" style="--c:${p.color}"><h3>${esc(p.name)}<small>שובצו ${plH(sch)}${est ? ' מתוך ' + plH(est) : ''} שעות</small></h3></div>`; }).join('')}</div></div>`;
+  h += `</div></div>`;
   return h;
 }
 
