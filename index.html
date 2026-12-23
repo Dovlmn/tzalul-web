@@ -235,11 +235,11 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .pv .mcell.ov{border-style:dashed;border-color:var(--accent)}
 .pv .lbls,.pv .mlbl{display:none}
 @media (min-width:1100px){
-  .pv{max-width:1180px}
-  .pv-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
-  .pv-c1{position:sticky;top:8px}
-  .pv-c2>.pv-sec:first-child{margin-top:4px}
-  .pv-c2 .pv-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pv{max-width:1100px}
+  .pv-main .pv-c1{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+  .pv-main .pv-c1 .pv-goal{margin-top:0}
+  .pv .pv-mob{display:none}
+  .pv .pv-desk{display:block}
   .pv-c2 .pv-more .pv-days{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pv-mwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
   .pv .mcell{min-height:104px;align-items:stretch;text-align:start;padding:6px}
@@ -249,9 +249,30 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
   .pv .lbls i{font-style:normal;font-size:12px;line-height:1.35;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--ink);border-inline-start:3px solid var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pv .mlbl{display:block;font-size:11.5px;color:var(--danger);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
   .pv-mside .pv-hint{margin-top:0}
+  .pv-mside .pj h3{flex-direction:column;align-items:flex-start;gap:2px}
+  .pv-mside .pv-hint{color:var(--canvas-ink)}
+  .pv-main.pv-setm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px;align-items:start}
+  .pv-main.pv-setm .pv-c1{display:block}
   .pv-set .pgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pv-c2 .pv-days:has(.pv-set){grid-template-columns:minmax(0,1fr)}
 }
+.pv-desk{display:none}
+.pv-table{padding:6px 0}
+.pv-table .tw{padding:12px 16px 4px;font-size:13px;color:var(--muted);font-weight:500;border-top:1px solid var(--row-line)}
+.pv-table .tw:first-child{border-top:0}
+.pv-table .tr{display:grid;grid-template-columns:110px minmax(0,1fr) 170px 56px 36px;align-items:center;gap:12px;padding:7px 16px;min-height:46px}
+.pv-table .tr:hover{background:var(--row-hover)}
+.pv-table .tr.now{background:var(--accent-soft)}
+.pv-table .td-d{font-size:14.5px;color:var(--muted);white-space:nowrap}
+.pv-table .td-d b{color:var(--ink);font-weight:500}
+.pv-table .td-bar{display:flex;gap:3px;min-height:30px}
+.pv-table .seg{flex-grow:0;flex-shrink:1;display:flex;align-items:center;justify-content:center;padding:0 8px;border-radius:6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--c) 15%,var(--card));border:1.5px solid var(--c);color:var(--ink);cursor:pointer;min-width:0}
+.pv-table .seg.done{background:var(--c);color:#fff}
+.pv-table .seg.free{border:1.5px dashed var(--row-line);background:none;color:var(--muted);cursor:default}
+.pv-table .td-m{display:flex;flex-direction:column;font-size:13px;color:var(--muted);line-height:1.35;min-width:0}
+.pv-table .td-m .m{color:var(--danger);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-table .td-h{font-size:13.5px;color:var(--muted);text-align:end;white-space:nowrap}
+.pv-table .td-e{border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;min-height:34px;border-radius:8px}
+.pv-table .td-e:hover{background:var(--row-hover);color:var(--accent)}
 .tbrand{display:none;align-items:center;gap:5px;color:var(--canvas-ink);opacity:.92;flex:none;padding-inline:4px 6px}
 .tbrand b{font-weight:300;font-size:14px;letter-spacing:.32em}
 .topbar{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:12px}
@@ -1764,7 +1785,22 @@ function planView(){
     if (d.date >= t && plFree(d) >= 0.5) meta.push(`<span>פנוי ${plH(plFree(d))} ש׳</span>`); if (d.ms) meta.push(`<span class="m${d.msDone ? ' ok' : ''}">${esc(d.ms)}</span>`);
     return `<article class="pv-card pv-day"><div class="dh"><h3>${plName(d.date)}<small>${plShort(d.date)}</small></h3><span class="dsum">${hp ? plH(hd) + '/' + plH(hp) + ' ש׳' : ''}</span></div>
       <div class="pchips">${chips}<button class="ed addb" data-padd="${d.date}">+ בלוק</button></div>${meta.length ? `<div class="dmeta">${meta.join('')}</div>` : ''}${edRow(d)}</article>`; };
-  if (future.length) h += `<div class="pv-sec">הימים הבאים<span>${plH(future.reduce((a, d) => a + plSum(d.blocks), 0))} שעות</span></div><div class="pv-days">${future.map(dayHtml).join('')}</div>`;
+  if (future.length) h += `<div class="pv-mob"><div class="pv-sec">הימים הבאים<span>${plH(future.reduce((a, d) => a + plSum(d.blocks), 0))} שעות</span></div><div class="pv-days">${future.map(dayHtml).join('')}</div></div>`;
+  /* במחשב: טבלה, יום בכל שורה, הבלוקים כפס לפי שעות */
+  if (future.length){
+    const scale = Math.max(6, ...future.map(d => Math.max(plSum(d.blocks), plCap(d.date))));
+    let wk = '';
+    const rows = future.map(d => {
+      const ws = plCycleStart(d.date), wkKey = ymd((x => { x.setDate(x.getDate() - x.getDay()); return x; })(parseD(d.date)));
+      const sep = wkKey !== wk ? (wk = wkKey, `<div class="tw">שבוע ${plShort(wkKey)}${d.date === ws ? ' · תחילת יעד חדש' : ''}</div>`) : (d.date === ws ? `<div class="tw">תחילת יעד חדש</div>` : '');
+      const free = plFree(d);
+      const segs = d.blocks.map(b => { const p = plProj(b.p); return `<span class="seg${b.done ? ' done' : ''}" style="--c:${p.color};flex-basis:${+b.h / scale * 100}%" data-pd="${d.date}" data-pb="${b.id}" role="button" tabindex="0" aria-pressed="${b.done}" title="${esc(p.name)} · ${plH(b.h)} שעות">${esc(p.name)} ${plH(b.h)}</span>`; }).join('')
+        + (free >= 0.5 ? `<span class="seg free" style="flex-basis:${free / scale * 100}%">פנוי ${plH(free)}</span>` : '');
+      const dw = d.words || plUnitsBy(d.date), ms = d.ms || plAutoMs(d.date)[0] || '';
+      return sep + `<div class="tr${d.date === t ? ' now' : ''}"><div class="td-d"><b>${plName(d.date)}</b> ${plShort(d.date)}</div><div class="td-bar">${segs}</div><div class="td-m">${ms ? `<span class="m">${esc(ms)}</span>` : ''}${dw ? `<span>${dw.toLocaleString('he-IL')} ${esc((plUnitProj() || {}).unit || '')}</span>` : ''}</div><div class="td-h">${plH(plSum(d.blocks, true))}/${plH(plSum(d.blocks))}</div><button class="td-e" data-pday="${d.date}" aria-label="עריכת היום">✎</button></div>`;
+    }).join('');
+    h += `<div class="pv-desk"><div class="pv-sec">הימים הבאים<span>${plH(future.reduce((a, d) => a + plSum(d.blocks), 0))} שעות · לחיצה על בלוק מסמנת אותו, ✎ לעריכת היום</span></div><section class="pv-card pv-table">${rows}</section></div>`;
+  }
   /* 4. סגורים: ימים שעברו, פירוט לפי פרויקט */
   if (past.length) h += `<details class="pv-more"><summary>ימים שעברו (${past.length})</summary><div class="pv-days">${past.slice().reverse().map(dayHtml).join('')}</div></details>`;
   h += `<details class="pv-more"><summary>פירוט לפי פרויקט</summary><div class="pv-days">${S.plan.projects.map(p => { const x = st[p.id], w = x.plan ? x.done / x.plan * 100 : 0;
@@ -1862,7 +1898,7 @@ function plSettingsView(){
   const g = S.plan.goal, t = today(), ck = plCycleStart(t), cs = plCycleStats(ck), ld = plLastDays();
   const wk = S.plan.week || PL_WEEK_DEF;
   let h = `<div class="pv">${plHeadBack('הגדרות הלוח')}`;
-  h += `<div class="pv-main"><div class="pv-c1">`;
+  h += `<div class="pv-main pv-setm"><div class="pv-c1">`;
   h += `<section class="pv-card pv-set"><h2>יעד חודשי</h2>
     <label class="pf"><span>סכום היעד לכל תקופה (₪)</span><input type="number" inputmode="numeric" data-pg="amount" value="${g.amount || ''}"></label>
     <p class="pnote">היעד מתחדש ב-16 בכל חודש. התקופה הנוכחית: ${plShort(ck)} עד ${plShort(cs.end)}. כשההכנסה המתוכננת בתקופה מגיעה ליעד, השיבוץ ממשיך מהתקופה הבאה.</p>
