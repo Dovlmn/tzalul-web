@@ -306,6 +306,19 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow.fut .dot{opacity:.35}
 .pv .mnote{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:15px}
 .pv .mnote span{flex:1}
+.pv .tgs{margin-top:14px;display:flex;flex-direction:column;gap:6px}
+.pv .tgh{font-size:13px;color:var(--muted);font-weight:500}
+.pv .tg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.pv .tgc{display:flex;align-items:center;gap:10px;border:0;background:none;padding:4px 0;min-height:40px;font:inherit;font-size:16px;color:var(--ink);cursor:pointer;text-align:start}
+.pv .tgc .bx{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid var(--c);display:grid;place-items:center}
+.pv .tg.ok .bx{background:var(--c)}
+.pv .tg.ok .bx::after{content:"";width:10px;height:5px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg) translate(1px,-1px)}
+.pv .tg.ok .tx{color:var(--muted);text-decoration:line-through}
+.pv .tg.fut .bx{border-style:dashed;opacity:.5}
+.pv .mnote{flex-wrap:wrap}
+.pv .mnote>span{flex:1 1 100%}
+.pv .mnote .mrow{display:flex;gap:6px;flex:1 1 100%}
+.pv .mnote .mlink{margin:0}
 .tbrand{display:none;align-items:center;gap:5px;color:var(--canvas-ink);opacity:.92;flex:none;padding-inline:4px 6px}
 .tbrand b{font-weight:300;font-size:14px;letter-spacing:.32em}
 .topbar{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:12px}
@@ -1805,17 +1818,26 @@ function planView(){
         return `<div class="prow sgrow${full ? ' done' : ''}${mid ? ' mid' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color};--pc:${H ? D / H * 100 : 0}%" data-pg="${cur.date}|${g.bs.map(x => x.id).join(',')}" role="button" tabindex="0" aria-pressed="${full}"><span class="sgs">${segs}</span><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${mid ? plH(D) + ' מתוך ' : ''}${plH(H)} שעות</span><button class="more" data-pmore="${cur.date}|${ref}" aria-label="אפשרויות">⋯</button></div>`; }).join('');
     h += `<div class="tl">${rowsH}
       ${cur.virtual ? '' : `<button class="ed addb" data-padd="${cur.date}">+ בלוק</button>`}</div>`;
-    const tm2 = [], up = plUnitProj(), cw = cur.words || plUnitsBy(cur.date);
-    if (cw && up) tm2.push(`<span>יעד ב${esc(up.name)} עד סוף היום: <b>${cw.toLocaleString('he-IL')}</b> ${esc(up.unit)}</span>`);
-    if (cur.ms) tm2.push(`<label class="ms${cur.msDone ? ' ok' : ''}"><input type="checkbox" data-pms="${cur.date}" ${cur.msDone ? 'checked' : ''}> ${esc(cur.ms)}</label>`);
-    else plAutoMs(cur.date).forEach(x => tm2.push(`<span class="ams">${esc(x)}</span>`));
+    const tgs = plTgs(cur);
+    if (tgs.length) h += `<div class="tgs"><div class="tgh">יעדים</div>${tgs.map(g => { const H = plPH(cur, g.p), U = plPH(cur, g.p, true), c = plProj(g.p).color;
+      return `<div class="tg${g.done ? ' ok' : ''}${isFut ? ' fut' : ''}" style="--c:${c}"><button class="tgc" data-ptg="${cur.date}|${g.k}" aria-pressed="${g.done}"><span class="bx"></span><span class="tx">${esc(g.l)}</span></button>${!g.done && !isFut && H > 0 && U === 0 ? `<button class="mlink" data-ptadd="${cur.date}|${g.k}">השעות נגמרו ועוד לא עמדתי ביעד</button>` : ''}</div>`; }).join('')}</div>`;
+    const tm2 = [];
     if (!isPast && plFree(cur) >= 0.5) tm2.push(`<span>פנוי: ${plH(plFree(cur))} ש׳</span>`);
     if (tm2.length) h += `<div class="tmeta">${tm2.join('')}</div>`;
     if (!cur.virtual) h += edRow(cur);
     if (!isFut && S.plan.projects.length) h += `<button class="mlink" data-pextra="${cur.date}">+ עבודה נוספת ${sel === t ? 'היום' : sel === yd ? 'אתמול' : 'ביום הזה'}, שלא הייתה בתוכנית</button>`;
     /* תזכורת עדינה: בלוקים מימים קודמים שלא סומנו */
-    if (sel === t){ const miss = past.filter(d => d.blocks.some(b => !b.done)); const n = miss.reduce((a, d) => a + d.blocks.filter(b => !b.done).length, 0);
-      if (n) h += `<div class="mnote"><span>${n === 1 ? 'בלוק אחד' : n + ' בלוקים'} מ${miss.length === 1 && miss[0].date === yd ? 'אתמול' : 'ימים קודמים'} עוד לא סומנו</span><button class="mbtn" data-psel="${miss[miss.length - 1].date}">לדיווח</button></div>`; }
+    if (sel === t){
+      /* שעות שפוספסו בימים קודמים, לפי פרויקט */
+      const miss = {}; past.forEach(d => d.blocks.forEach(b => { if (b.done) return; const m = miss[b.p] = miss[b.p] || { h:0, dates:[] }; m.h += +b.h; if (!m.dates.includes(d.date)) m.dates.push(d.date); }));
+      Object.keys(miss).forEach(pid => { const m = miss[pid], when = m.dates.length === 1 && m.dates[0] === yd ? 'אתמול' : m.dates.length === 1 ? 'ב' + plName(m.dates[0]) + ' ' + plShort(m.dates[0]) : 'בימים קודמים';
+        h += `<div class="mnote" style="--c:${plProj(pid).color}"><span>${when} לא סומנו <b>${plH(m.h)} ש׳</b> ב${esc(plProj(pid).name)}</span><div class="mrow"><button class="mbtn" data-pmiss="${pid}|re">לשבץ מחדש</button><button class="mbtn" data-pmiss="${pid}|today">להוסיף להיום</button><button class="mbtn" data-pmiss="${pid}|drop">לוותר</button></div><button class="mlink" data-psel="${m.dates[m.dates.length - 1]}">עשיתי ושכחתי לסמן</button></div>`; });
+      /* יעדים מימים קודמים שלא סומנו, כשהשעות כבר בוצעו */
+      const wk = ymd((x => { x.setDate(x.getDate() - 7); return x; })(parseD(t))); let wSeen = false;
+      past.filter(d => d.date >= wk).slice().reverse().forEach(d => plTgs(d).forEach(g => { if (g.done || miss[g.p] && miss[g.p].dates.includes(d.date) || !plPH(d, g.p)) return; if (g.k === 'w'){ if (wSeen) return; wSeen = true; }
+        const when = d.date === yd ? 'מאתמול' : 'מ' + plName(d.date) + ' ' + plShort(d.date);
+        h += `<div class="mnote"><span>יעד ${when} לא סומן: <b>${esc(g.l)}</b></span><div class="mrow"><button class="mbtn" data-ptg="${d.date}|${g.k}">עמדתי ביעד</button><button class="mbtn" data-ptadd="${d.date}|${g.k}">צריך עוד שעות</button></div></div>`; }));
+    }
   }
   h += `</section>`;
   /* 2. יעד: התקופה הנוכחית (16 עד 15) */
@@ -1854,7 +1876,7 @@ function planView(){
   /* 4. סגורים: ימים שעברו, פירוט לפי פרויקט */
   if (past.length) h += `<details class="pv-more"><summary>ימים שעברו (${past.length})</summary><div class="pv-days">${past.slice().reverse().map(dayHtml).join('')}</div></details>`;
   h += `<details class="pv-more"><summary>פירוט לפי פרויקט</summary><div class="pv-days">${S.plan.projects.map(p => { const x = st[p.id], w = x.plan ? x.done / x.plan * 100 : 0;
-      let words = ''; if (p.unit){ const got = S.plan.days.filter(d => d.words && d.blocks.some(b => b.p === p.id) && d.blocks.filter(b => b.p === p.id).every(b => b.done)).map(d => d.words); words = `<span>${esc(p.unit)}: ${(got.length ? Math.max(...got) : 0).toLocaleString('he-IL')} מתוך ${(+p.target).toLocaleString('he-IL')}</span>`; }
+      let words = ''; if (p.unit){ const got = S.plan.days.filter(d => plTgDone(d, 'w')).map(d => d.words || plUnitsBy(d.date) || 0); words = `<span>${esc(p.unit)}: ${(got.length ? Math.max(...got) : 0).toLocaleString('he-IL')} מתוך ${(+p.target).toLocaleString('he-IL')}</span>`; }
       const rate = !p.free && plEst(p) ? `<span>כ-${plNis(p.amount / plEst(p))} לשעה</span>` : '';
       return `<div class="pv-card pj" style="--c:${p.color}"><h3>${esc(p.name || 'ללא שם')}<small>${plNis(p.amount)}${p.note ? ' · ' + esc(p.note) : ''}</small></h3><div class="pbar"><i style="width:${w}%"></i></div><p><span>שעות: ${plH(x.done)} מתוך ${plH(x.plan)}</span>${words}${rate}</p></div>`; }).join('')}
     <div class="pv-card pj" style="--c:#8A94A6"><h3>לפני הלוח<small>${plNis(g.before)}</small></h3></div></div></details>`;
@@ -1896,14 +1918,15 @@ function plMigrate(){
 /* שיבוץ: מוחק בלוקים אוטומטיים עתידיים שלא בוצעו, ומשבץ מחדש את השעות שנשארו */
 function plSchedule(){
   const pl = S.plan, t = today(), H = 0.5, goal = +pl.goal.amount || 0;
-  pl.days.forEach(d => { if (d.date >= t) d.blocks = d.blocks.filter(b => !b.auto || b.done); });
+  /* היום לא משתנה מאחורי הגב: השיבוץ האוטומטי מתחיל ממחר */
+  pl.days.forEach(d => { if (d.date > t) d.blocks = d.blocks.filter(b => !b.auto || b.done); });
   const rem = {}; pl.projects.forEach(p => { rem[p.id] = (p.hours != null && p.hours !== '') ? Math.max(0, +p.hours - plScheduled(p.id)) : 0; });
   const queue = pl.projects.filter(p => !p.free && rem[p.id] > 1e-9)
     .sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || pl.projects.indexOf(a) - pl.projects.indexOf(b));
   const inc = {}; const addInc = (date, p, h) => { const k = plCycleStart(date); inc[k] = (inc[k] || 0) + h * plRate(p); };
   pl.days.forEach(d => d.blocks.forEach(b => addInc(d.date, plProj(b.p), +b.h)));
   const full = k => goal && (inc[k] || 0) + plBefore(k) >= goal - 0.5;
-  const d = parseD(t);
+  const d = parseD(t); d.setDate(d.getDate() + 1);
   for (let i = 0; i < 730 && queue.some(p => rem[p.id] > 1e-9); i++, d.setDate(d.getDate() + 1)){
     const date = ymd(d), cap = plCap(date); if (!cap) continue;
     const k = plCycleStart(date); if (full(k)) continue;
@@ -1928,6 +1951,21 @@ function plSchedule(){
 }
 /* היום האחרון של כל פרויקט, יעד יחידות מצטבר, ושעות פנויות */
 function plLastDays(){ const m = {}; plSorted().forEach(d => d.blocks.forEach(b => { m[b.p] = d.date; })); return m; }
+/* יעדים של יום: מילים, אבן דרך ידנית, סיום פרויקט. עמידה ביעד מסומנת בנפרד מהשעות */
+const plMsP = d => d.msP || ((d.blocks.find(b => { const p = plProj(b.p); return !p.unit && !p.free; }) || d.blocks[0] || {}).p);
+const plTgDone = (d, k) => k === 'm' ? !!d.msDone : !!(d.tg && d.tg[k]);
+const plTgSet = (d, k, v) => { if (k === 'm') d.msDone = v; else { d.tg = d.tg || {}; if (v) d.tg[k] = true; else delete d.tg[k]; } };
+function plTgs(d){ const out = [], up = plUnitProj();
+  if (up && d.blocks.some(b => b.p === up.id)){ const cw = d.words || plUnitsBy(d.date); if (cw) out.push({ k:'w', p:up.id, l:`${up.name}: ${cw.toLocaleString('he-IL')} ${up.unit} עד סוף היום` }); }
+  if (d.ms) out.push({ k:'m', p:plMsP(d), l:d.ms });
+  else { const ld = plLastDays(); S.plan.projects.filter(p => ld[p.id] === d.date && !p.free).forEach(p => out.push({ k:'f:' + p.id, p:p.id, l:'לסיים את ' + (p.name || 'הפרויקט') })); }
+  return out.map(x => Object.assign(x, { done:plTgDone(d, x.k) })); }
+const plPH = (d, pid, onlyOpen) => d.blocks.filter(b => b.p === pid && (!onlyOpen || !b.done)).reduce((a, b) => a + +b.h, 0);
+const plEnsureDay = date => { let x = plDay(date); if (!x){ x = { date, words:0, ms:'', msDone:false, blocks:[] }; S.plan.days.push(x); } return x; };
+const plLessHours = (pid, h) => { const p = plProj(pid); if (p.hours != null && p.hours !== '') p.hours = Math.max(0, +p.hours - h); };
+const plMoreHours = (pid, h) => { const p = plProj(pid); if (p.hours != null && p.hours !== '') p.hours = +p.hours + h; };
+/* העברת אבן דרך ידנית ליום אחר, יחד עם השעות שעברו */
+const plMoveMs = (from, toDate) => { if (!from.ms || from.date === toDate) return; const to = plEnsureDay(toDate); to.ms = to.ms ? to.ms + ' · ' + from.ms : from.ms; to.msP = to.msP || from.msP || plMsP(from); to.msDone = false; from.ms = ''; from.msDone = false; delete from.msP; };
 function plAutoMs(date){ const ld = plLastDays(); return S.plan.projects.filter(p => ld[p.id] === date).map(p => 'לסיים את ' + (p.name || 'הפרויקט')); }
 function plUnitsBy(date){
   const up = plUnitProj(); if (!up) return 0; const est = plEst(up); if (!est) return 0;
@@ -2090,6 +2128,29 @@ document.addEventListener('click', e => {
     from.blocks = from.blocks.filter(x => x !== b); b.auto = false; to.blocks.push(b); plSave(); toast('הועבר להיום', plRestore(before)); return; }
   const add = t.closest('[data-padd]'); if (add){ const date = add.dataset.padd;
     plSheet('איזה בלוק להוסיף?', S.plan.projects.map(p => ({ l:p.name, c:p.color, p:p.id })), o => { const before = plSnap(); plDay(date).blocks.push({ id:uid(), p:o.p, h:1, done:false }); plSave(); toast('נוסף בלוק', plRestore(before)); }); return; }
+  const tg = t.closest('[data-ptg]'); if (tg){ const [td, k] = tg.dataset.ptg.split('|'), d = plDay(td); if (!d) return;
+    if (td > today()){ toast('אפשר לסמן עמידה ביעד כשהיום יגיע'); return; }
+    const g = plTgs(d).find(x => x.k === k); if (!g) return; const before = plSnap();
+    if (g.done){ plTgSet(d, k, false); plSave(); return; }
+    plTgSet(d, k, true); if (k === 'm') d.msP = g.p;
+    /* עמידה ביעד לפני תום השעות: השעות הפתוחות של הפרויקט באותו יום (ובסיום פרויקט, גם בהמשך) מתפנות */
+    const fin = k.startsWith('f:'); let U = 0;
+    S.plan.days.forEach(x => { if (x.date === td || (fin && x.date > td)){ x.blocks = x.blocks.filter(b => { if (b.p === g.p && !b.done){ U += +b.h; return false; } return true; }); } });
+    if (U > 0){ plLessHours(g.p, U); if (fin) plSchedule(); }
+    plSave(); toast(U > 0 ? `עמדת ביעד בפחות שעות. ${plH(U)} ש׳ שתוכננו התפנו` : 'סומנה עמידה ביעד', plRestore(before)); return; }
+  const ta = t.closest('[data-ptadd]'); if (ta){ const [td, k] = ta.dataset.ptadd.split('|'), d = plDay(td); if (!d) return; const g = plTgs(d).find(x => x.k === k); if (!g) return;
+    plSheet('כמה שעות להוסיף ל' + plProj(g.p).name + '?', [0.5, 1, 1.5, 2, 3, 4].map(x => ({ l:plH(x) + ' ש׳', h:x })), q => setTimeout(() =>
+      plSheet('איפה לשבץ ' + plH(q.h) + ' ש׳?', [{ l:'להוסיף להיום', w:'today' }, { l:'לשבץ אוטומטית בימים הבאים', w:'auto' }], o => { const before = plSnap(), T = today();
+        plMoreHours(g.p, q.h);
+        if (o.w === 'today'){ plEnsureDay(T).blocks.push({ id:uid(), p:g.p, h:q.h, done:false }); if (k === 'm') plMoveMs(d, T); }
+        else { plSchedule(); if (k === 'm'){ const nx = plSorted().find(x => x.date >= T && x.date !== td && x.blocks.some(b => b.p === g.p && !b.done)); if (nx) plMoveMs(d, nx.date); } }
+        plSave(); toast('נוספו ' + plH(q.h) + ' ש׳ ל' + plProj(g.p).name + (k === 'm' && d.date < T ? '. היעד עבר איתן' : ''), plRestore(before)); }), 30)); return; }
+  const mi = t.closest('[data-pmiss]'); if (mi){ const [pid, w] = mi.dataset.pmiss.split('|'), T = today(), before = plSnap(); let U = 0; const src = [];
+    S.plan.days.forEach(x => { if (x.date >= T) return; const has = x.blocks.some(b => b.p === pid && !b.done); if (!has) return; src.push(x); if (x.ms && !x.msP) x.msP = plMsP(x); x.blocks = x.blocks.filter(b => { if (b.p === pid && !b.done){ U += +b.h; return false; } return true; }); });
+    if (w === 'today'){ plEnsureDay(T).blocks.push({ id:uid(), p:pid, h:U, done:false }); src.forEach(x => { if (x.ms && plMsP(x) === pid && !x.msDone) plMoveMs(x, T); }); }
+    else if (w === 're'){ const was = {}; S.plan.days.forEach(x => { was[x.date] = plPH(x, pid); }); plSchedule(); var got = S.plan.days.filter(x => plPH(x, pid) > (was[x.date] || 0)).map(x => x.date).sort(); const nx = plSorted().find(x => x.date >= T && x.blocks.some(b => b.p === pid && !b.done)); if (nx) src.forEach(x => { if (x.ms && plMsP(x) === pid && !x.msDone) plMoveMs(x, nx.date); }); }
+    else plLessHours(pid, U);
+    plSave(); toast(w === 'today' ? plH(U) + ' ש׳ נוספו להיום' : w === 're' ? plH(U) + ' ש׳ שובצו מחדש' + (got && got.length ? ' · ' + got.slice(0, 3).map(plShort).join(', ') : '') : 'ויתרת על ' + plH(U) + ' ש׳', plRestore(before)); return; }
   const sl = t.closest('[data-psel]'); if (sl){ if (!sl.dataset.psel) return; plSel = sl.dataset.psel === today() ? null : sl.dataset.psel; render(); document.querySelector('.pv-today')?.scrollIntoView({ block:'nearest' }); return; }
   const mo = t.closest('[data-pmore]'); if (mo){ const [md, mid] = mo.dataset.pmore.split('|'), dd = plDay(md), bb = dd && dd.blocks.find(x => x.id === mid); if (!bb) return;
     const T = today(), opts = [];
