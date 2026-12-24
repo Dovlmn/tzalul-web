@@ -1931,6 +1931,7 @@ async function timerStart(date, pid){
     if (T && NTimerOk){ try { const r = await T.start(o); S.timer = Object.assign(r, { at:Date.now() }); render(); toast(dnd ? 'הטיימר התחיל. נא לא להפריע פעיל' : 'הטיימר התחיל'); return; } catch (e) { NTimerOk = false; } }
     WT = { pid, date, project:p.name, color:p.color, targetMin:o.targetMin, workMin:o.workMin, breakMin:o.breakMin, phase:'work', phaseStart:Date.now(), workedBefore:0, cycle:1, targetAsked:false };
     wtSave(); S.timer = wtState(); render(); timerOverlay();
+    if (NTimer()) toast('הגרסה המותקנת של צלול ישנה, ולכן הטיימר רץ רק בתוך האפליקציה. כדי לראות אותו במסך הנעילה, התקן את ה-APK החדש');
     try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
   };
   const begin = async () => {
