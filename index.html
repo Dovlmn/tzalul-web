@@ -292,7 +292,7 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow.fut{border-style:dashed}
 .prow.sgrow{position:relative;overflow:hidden;isolation:isolate}
 .prow.sgrow>:not(.sgs){position:relative;z-index:1;pointer-events:none}
-.prow.sgrow>.more{pointer-events:auto}
+.prow.sgrow>.more,.prow.sgrow>.clk{pointer-events:auto}
 .prow .sgs{position:absolute;inset:0;inset-inline-end:48px;display:flex;z-index:0;border-inline-end:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
 .prow.sgrow.done .sgs{border-color:rgba(255,255,255,.35)}
 .prow .sg{flex-basis:0;position:relative;--ln:color-mix(in srgb,var(--c) 45%,transparent)}
@@ -306,6 +306,29 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow.fut .dot{opacity:.35}
 .pv .mnote{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:15px}
 .pv .mnote span{flex:1}
+.prow.tmr .sgs{inset-inline-end:84px}
+.prow .clk{flex:none;border:0;background:none;color:inherit;opacity:.65;min-width:36px;min-height:36px;border-radius:9px;cursor:pointer;display:grid;place-items:center;pointer-events:auto;position:relative;z-index:1}
+.prow .clk:hover{opacity:1;background:rgba(0,0,0,.06)}
+.prow .clk.on{opacity:1;color:var(--c)}
+.prow.done .clk.on{color:#fff}
+.pv .tstrip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--c) 12%,var(--card));border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+.pv .tstrip .tic{color:var(--c);display:grid}
+.pv .tstrip .ti{flex:1 1 calc(100% - 40px);display:flex;flex-direction:column}
+.pv .tstrip .mbtn{flex:none}
+.pv .tstrip .ti span{font-size:14px;color:var(--muted)}
+.tmov{position:fixed;inset:0;z-index:300;background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--c) 45%,#111827),#0b1220);color:#fff;display:grid;place-items:center;padding:24px}
+.tmov .tbox{width:min(440px,100%);text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.tmov .tproj{font-size:20px;font-weight:500;opacity:.9}
+.tmov .tph{font-size:15px;opacity:.7}
+.tmov .tbig{font-size:72px;font-weight:300;letter-spacing:1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tmov .ttip{min-height:24px;font-size:17px;opacity:.9}
+.tmov .tsegs{display:flex;gap:5px;width:100%;margin-top:8px}
+.tmov .tsegs i{flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden;display:block}
+.tmov .tsegs b{display:block;height:100%;background:var(--c);border-radius:5px;transition:width .5s}
+.tmov .tsum{font-size:15px;opacity:.75}
+.tmov .tbtns{display:flex;gap:10px;margin-top:18px}
+.tmov .tbtn{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;border-radius:22px;padding:10px 22px;font:inherit;font-size:16px;cursor:pointer}
+.tmov .tbtn.ghost{background:none;border-color:transparent;opacity:.75}
 .feedbox{display:flex;flex-direction:column;gap:10px}
 .feedbox .pinp{width:100%;direction:ltr;font-size:13px;padding:10px;border:1px solid var(--field-line);border-radius:8px;background:var(--field);color:var(--ink)}
 .feedbtns{display:flex;flex-wrap:wrap;gap:8px}
@@ -1794,7 +1817,8 @@ async function widgetLaunchCheck(){
   const W = NWidget(); if (!W) return;
   try { const r = await W.consumeLaunch(); if (r && r.view && LISTS[r.view] && S.view !== r.view) go(r.view); else if (r && r.focus && S.view !== 'focus') go('focus'); } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { widgetLaunchCheck(); syncWidget(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { widgetLaunchCheck(); syncWidget(); timerRefresh(); } });
+setTimeout(() => { timerRefresh(); if (WT) wtTick(); }, 1500);
 setTimeout(widgetLaunchCheck, 300);
 /* ---------- לוח עבודה: יעד, פרויקטים ובלוקי עבודה לפי ימים ---------- */
 const PL_DAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
@@ -1830,6 +1854,118 @@ const plShift = (date, n) => { const d = parseD(date); d.setDate(d.getDate() + n
 const plProj = id => (S.plan.projects || []).find(p => p.id === id) || { name:'?', color:'#999', amount:0 };
 const plDay = date => S.plan.days.find(d => d.date === date);
 const plSorted = () => S.plan.days.slice().sort((a, b) => a.date.localeCompare(b.date));
+document.addEventListener('click', e => { const b = e.target.closest('#tmov [data-ptm]'); if (!b) return; const a = b.dataset.ptm;
+  if (a === 'min'){ document.getElementById('tmov').remove(); return; } if (a === 'stop'){ document.getElementById('tmov').remove(); timerStop(); } else timerPause(a === 'pause'); });
+/* ---------- טיימר עבודה: מחזורי עבודה והפסקה. באנדרואיד: נא לא להפריע ומסך נעילה ---------- */
+const TM_WORK = 50, TM_BREAK = 10;
+const TM_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg>';
+const TM_TIPS = ['קום מהמחשב ותתמתח קצת.', 'שתה כוס מים.', 'נשימה עמוקה: 4 שניות פנימה, 6 החוצה. שלוש פעמים.', 'הסתכל רחוק, מחוץ לחלון, כדי לתת מנוחה לעיניים.'];
+let NTimerOk = null;
+const NTimer = () => { const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null; try { return C.registerPlugin ? C.registerPlugin('FocusTimer') : (C.Plugins && C.Plugins.FocusTimer); } catch (e) { return null; } };
+const tmHM = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+/* טיימר בדפדפן (מחשב, אייפד, או גרסת APK ישנה) */
+let WT = null; try { WT = JSON.parse(localStorage.getItem('tzalul.timer') || 'null'); } catch (e) {}
+const wtSave = () => { try { WT ? localStorage.setItem('tzalul.timer', JSON.stringify(WT)) : localStorage.removeItem('tzalul.timer'); } catch (e) {} };
+const wtWorked = () => WT ? WT.workedBefore + (WT.phase === 'work' ? Date.now() - WT.phaseStart : 0) : 0;
+const wtEnd = () => WT.phaseStart + (WT.phase === 'work' ? WT.workMin : WT.breakMin) * 60000;
+function wtState(){ return WT ? { active:true, web:true, pid:WT.pid, date:WT.date, project:WT.project, phase:WT.phase, workedMs:wtWorked(), targetMin:WT.targetMin, phaseEnd:WT.phase === 'paused' ? 0 : wtEnd(), pausedLeft:WT.pausedLeft, cycle:WT.cycle, at:Date.now() } : null; }
+function wtBeep(){ try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(.15, A.currentTime); g.gain.exponentialRampToValueAtTime(.001, A.currentTime + .8); o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .8); } catch (e) {} if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+function wtNotify(title, body){ wtBeep(); toast(title + (body ? ' · ' + body : '')); try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(title, { body, icon:'icon-192.png' }); } catch (e) {} }
+function wtTick(){
+  if (!WT) return; const now = Date.now();
+  if (WT.phase === 'work' && !WT.targetAsked && wtWorked() >= WT.targetMin * 60000){ WT.targetAsked = true; wtSave(); wtNotify('השלמת את היעד: ' + tmHM(WT.targetMin * 60000) + ' ' + WT.project);
+    plSheet('השלמת את היעד של ' + WT.project + '. מה עכשיו?', [{ l:'להמשיך לעבוד', w:'more' }, { l:'לסיים', w:'stop' }], o => { if (o.w === 'stop') timerStop(); }); }
+  if (WT.phase === 'work' && now >= wtEnd()){ WT.workedBefore = wtWorked(); WT.phaseStart = wtEnd(); WT.phase = 'break'; wtSave(); wtNotify('הפסקה של ' + WT.breakMin + ' דקות', TM_TIPS[(WT.cycle - 1) % TM_TIPS.length]); }
+  else if (WT.phase === 'break' && now >= wtEnd()){ WT.phaseStart = wtEnd(); WT.phase = 'work'; WT.cycle++; wtSave(); wtNotify('חוזרים לעבודה', WT.project + ' · מחזור ' + WT.cycle); }
+  const ph = S.timer && S.timer.phase; S.timer = wtState(); if (ph !== S.timer.phase && S.view === 'plan') render(); timerPaint();
+}
+setInterval(() => { if (WT) wtTick(); else if (S.timer && !S.timer.web && S.view === 'plan' && !document.hidden) timerRefresh(true); }, 1000);
+async function timerRefresh(quiet){
+  if (WT){ S.timer = wtState(); timerPaint(); return; }
+  const T = NTimer(); if (!T){ NTimerOk = false; return; }
+  if (quiet && S.timer && Date.now() - S.timer.at < 30000){ timerPaint(); return; }
+  try { const r = await T.status(); NTimerOk = true; const was = S.timer ? S.timer.phase : ''; S.timer = r && r.active ? Object.assign(r, { at:Date.now() }) : null;
+    const pd = await T.pending(); if (pd && pd.pid) setTimeout(() => timerAsk(pd), 300);
+    if (S.view === 'plan' && (was !== (S.timer ? S.timer.phase : '') || !quiet)) render(); else timerPaint();
+  } catch (e) { NTimerOk = false; }
+}
+function timerLive(){ const tm = S.timer; if (!tm) return null; const el = Date.now() - (tm.at || Date.now());
+  const worked = tm.workedMs + (tm.phase === 'work' ? el : 0), left = tm.phase === 'paused' ? (tm.pausedLeft || 0) : Math.max(0, tm.phaseEnd - Date.now());
+  return { worked, left }; }
+const tmLine = (tm, L) => (tm.phase === 'paused' ? 'מושהה' : tm.phase === 'break' ? 'חוזרים לעבודה בעוד ' + tmHM(L.left + 59999) : 'עוד ' + tmHM(L.left + 59999) + ' עד ההפסקה') + ' · עבדת ' + tmHM(L.worked) + ' מתוך ' + tmHM(tm.targetMin * 60000);
+function timerStrip(){ const tm = S.timer, L = timerLive(), p = plProj(tm.pid);
+  const ph = tm.phase === 'work' ? 'עבודה' : tm.phase === 'break' ? 'הפסקה' : 'מושהה';
+  return `<div class="tstrip" style="--c:${p.color}"><span class="tic">${TM_ICON}</span><div class="ti"><b>${esc(tm.project || p.name)} · ${ph}</b><span class="tlive">${tmLine(tm, L)}</span></div>
+    ${tm.web ? '<button class="mbtn" data-ptm="open">פתיחה</button>' : ''}<button class="mbtn" data-ptm="${tm.phase === 'paused' ? 'resume' : 'pause'}">${tm.phase === 'paused' ? 'המשך' : 'השהיה'}</button><button class="mbtn" data-ptm="stop">סיום</button></div>`; }
+function timerPaint(){
+  const tm = S.timer, el = document.querySelector('.tstrip .tlive');
+  if (tm && el){ const L = timerLive(); el.textContent = tmLine(tm, L); }
+  const ov = document.getElementById('tmov'); if (!ov) return;
+  if (!WT){ ov.remove(); return; }
+  const L = timerLive(), tgt = WT.targetMin * 60000, n = Math.max(1, Math.ceil(tgt / 3600000));
+  const sec = Math.ceil(L.left / 1000); ov.querySelector('.tbig').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  ov.querySelector('.tph').textContent = WT.phase === 'work' ? 'עבודה · מחזור ' + WT.cycle : WT.phase === 'break' ? 'הפסקה' : 'מושהה';
+  ov.querySelector('.ttip').textContent = WT.phase === 'break' ? TM_TIPS[(WT.cycle - 1) % TM_TIPS.length] : '';
+  ov.querySelector('.tsum').textContent = tmHM(L.worked) + ' מתוך ' + tmHM(tgt);
+  ov.querySelector('.tsegs').innerHTML = Array.from({ length:n }, (_, i) => { const st = i * 3600000, len = i === n - 1 ? tgt - st : 3600000; return `<i><b style="width:${Math.max(0, Math.min(100, (L.worked - st) / len * 100))}%"></b></i>`; }).join('');
+  const pb = ov.querySelector('[data-ptm="pause"],[data-ptm="resume"]'), want = WT.phase === 'paused' ? 'resume' : 'pause';
+  if (pb.dataset.ptm !== want){ pb.dataset.ptm = want; pb.textContent = want === 'resume' ? 'המשך' : 'השהיה'; }
+}
+function timerOverlay(){ if (!WT || document.getElementById('tmov')) return; const p = plProj(WT.pid);
+  const ov = document.createElement('div'); ov.id = 'tmov'; ov.className = 'tmov'; ov.style.setProperty('--c', p.color);
+  ov.innerHTML = `<div class="tbox"><div class="tproj">${esc(WT.project)}</div><div class="tph"></div><div class="tbig"></div><div class="ttip"></div><div class="tsegs"></div><div class="tsum"></div>
+    <div class="tbtns"><button class="tbtn" data-ptm="pause">השהיה</button><button class="tbtn" data-ptm="stop">סיום</button><button class="tbtn ghost" data-ptm="min">מזעור</button></div></div>`;
+  document.body.appendChild(ov); timerPaint(); }
+async function timerStart(date, pid){
+  const d = plDay(date); if (!d) return; const p = plProj(pid), U = plPH(d, pid, true);
+  if (U <= 0){ toast('כל השעות של ' + p.name + ' כבר סומנו'); return; }
+  const go = async dnd => {
+    const o = { pid, date, project:p.name, color:p.color, targetMin:Math.round(U * 60), workMin:TM_WORK, breakMin:TM_BREAK, dnd };
+    const T = NTimer();
+    if (T && NTimerOk){ try { const r = await T.start(o); S.timer = Object.assign(r, { at:Date.now() }); render(); toast(dnd ? 'הטיימר התחיל. נא לא להפריע פעיל' : 'הטיימר התחיל'); return; } catch (e) { NTimerOk = false; } }
+    WT = { pid, date, project:p.name, color:p.color, targetMin:o.targetMin, workMin:TM_WORK, breakMin:TM_BREAK, phase:'work', phaseStart:Date.now(), workedBefore:0, cycle:1, targetAsked:false };
+    wtSave(); S.timer = wtState(); render(); timerOverlay();
+    try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+  };
+  const begin = async () => {
+    if (NTimerOk === null) await timerRefresh(true);
+    const T = NTimer();
+    if (T && NTimerOk){ let ok = false; try { ok = (await T.dndAccess()).granted; } catch (e) {}
+      if (!ok){ plSheet('כדי שהטיימר יפעיל נא לא להפריע, צריך לאשר את זה פעם אחת בהגדרות הטלפון', [{ l:'לאשר בהגדרות', w:'set' }, { l:'להתחיל בלי נא לא להפריע', w:'no' }], o => {
+          if (o.w === 'set'){ T.openDndSettings(); toast('אחרי האישור, חזור לצלול ולחץ שוב על השעון'); } else go(false); }); return; }
+      go(true); return; }
+    go(false);
+  };
+  if (S.timer){ plSheet('הטיימר כבר פועל על ' + (S.timer.project || '') + '. לעצור אותו ולהתחיל חדש?', [{ l:'לעצור ולהתחיל חדש' }], async () => { await timerStop(); begin(); }); return; }
+  begin();
+}
+async function timerStop(){
+  if (WT){ const r = { pid:WT.pid, date:WT.date, project:WT.project, workedMs:wtWorked() }; WT = null; wtSave(); S.timer = null; render(); timerPaint(); timerAsk(r); return; }
+  const T = NTimer(); if (!T) return;
+  try { await T.stop(); } catch (e) {}
+  S.timer = null; render();
+  try { const pd = await T.pending(); if (pd && pd.pid) timerAsk(pd); } catch (e) {}
+}
+async function timerPause(on){
+  if (WT){ if (on && WT.phase !== 'paused'){ WT.workedBefore = wtWorked(); WT.pausedLeft = Math.max(0, wtEnd() - Date.now()); WT.pausedFrom = WT.phase; WT.phase = 'paused'; }
+    else if (!on && WT.phase === 'paused'){ WT.phase = WT.pausedFrom || 'work'; const len = (WT.phase === 'work' ? WT.workMin : WT.breakMin) * 60000; WT.phaseStart = Date.now() - (len - (WT.pausedLeft || 0)); }
+    wtSave(); S.timer = wtState(); render(); timerPaint(); return; }
+  const T = NTimer(); if (!T) return;
+  try { const r = on ? await T.pause() : await T.resume(); S.timer = r && r.active ? Object.assign(r, { at:Date.now() }) : null; render(); } catch (e) {}
+}
+/* סיום: כמה שעות לסמן בלוח העבודה */
+function timerAsk(r){
+  const ms = +r.workedMs || 0; if (ms < 60000 || !S.plan) return;
+  const h = ms / 3600000, base = Math.max(0.5, Math.round(h * 2) / 2), opts = [...new Set([base, base + 0.5, base - 0.5])].filter(x => x >= 0.5);
+  const name = r.project || plProj(r.pid).name;
+  plSheet(`עבדת ${tmHM(ms)} על ${name}. כמה שעות לסמן בלוח העבודה?`, [...opts.map(x => ({ l:plHw(x), h:x })), { l:'לא לסמן', h:0 }], o => { if (o.h) plMarkHours(r.date, r.pid, o.h); });
+}
+function plMarkHours(date, pid, x){
+  const before = plSnap(), d = plEnsureDay(date); let left = x; const out = [];
+  d.blocks.forEach(b => { if (left > 0 && b.p === pid && !b.done){ if (+b.h <= left + 1e-9){ b.done = true; left -= +b.h; out.push(b); } else { out.push({ id:uid(), p:pid, h:left, done:true }); b.h = +b.h - left; left = 0; out.push(b); } } else out.push(b); });
+  d.blocks = out; if (left > 1e-9){ d.blocks.push({ id:uid(), p:pid, h:left, done:true }); plSchedule(); }
+  plSave(); toast('סומנו ' + plHw(x) + ' ב' + plProj(pid).name, plRestore(before));
+}
 function plSave(){ if (backend && backend.savePlan) backend.savePlan(S.plan); render(); }
 const plSnap = () => JSON.stringify(S.plan);
 const plRestore = j => () => { S.plan = JSON.parse(j); plSave(); };
@@ -1861,6 +1997,7 @@ function planView(){
     h += `<div class="dnav"><button class="eb" data-psel="${prev || ''}" ${prev ? '' : 'disabled'} aria-label="היום הקודם">‹</button>
       <h2>${label}<small>${sel === t || sel === yd || sel === tm ? plName(sel) + ' ' : ''}${plShort(sel)}</small></h2>
       <button class="eb" data-psel="${next || ''}" ${next ? '' : 'disabled'} aria-label="היום הבא">›</button></div>`;
+    if (S.timer && sel === t) h += timerStrip();
     h += `<div class="dsub">${hp ? `<span><b>${plH(hd)}</b> מתוך ${plH(hp)} שעות בוצעו</span>` : `<span>${isFut ? 'אין בלוקים ביום הזה' : 'לא תוכננו בלוקים ביום הזה'}</span>`}${sel !== t ? `<button class="mlink" data-psel="${t}">חזרה להיום</button>` : ''}</div>`;
     if (isFut && hp) h += `<p class="nx">אפשר לסמן ביצוע כשהיום יגיע.</p>`;
     const rowsH = plEdit ? cur.blocks.map(b => { const p = plProj(b.p);
@@ -1868,7 +2005,8 @@ function planView(){
       : plGroups(cur.blocks).map(g => { const p = plProj(g.p), H = plSum(g.bs), D = plSum(g.bs, true), cuts = plCuts(H), full = D >= H && H > 0, mid = D > 0 && !full;
         const ref = (g.bs.find(x => !x.done) || g.bs[0]).id;
         const segs = cuts.map((c, k) => `<span class="sg${c <= D ? ' on' : ''}" style="flex-grow:${c - (k ? cuts[k - 1] : 0)}" data-sgk="${c}" title="${plH(c)} שעות"></span>`).join('');
-        return `<div class="prow sgrow${full ? ' done' : ''}${mid ? ' mid' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color};--pc:${H ? D / H * 100 : 0}%" data-pg="${cur.date}|${g.bs.map(x => x.id).join(',')}" role="button" tabindex="0" aria-pressed="${full}"><span class="sgs">${segs}</span><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${mid ? plH(D) + ' מתוך ' : ''}${plH(H)} שעות</span><button class="more" data-pmore="${cur.date}|${ref}" aria-label="אפשרויות">⋯</button></div>`; }).join('');
+        const canT = sel === t && !full;
+        return `<div class="prow sgrow${canT ? ' tmr' : ''}${full ? ' done' : ''}${mid ? ' mid' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color};--pc:${H ? D / H * 100 : 0}%" data-pg="${cur.date}|${g.bs.map(x => x.id).join(',')}" role="button" tabindex="0" aria-pressed="${full}"><span class="sgs">${segs}</span><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${mid ? plH(D) + ' מתוך ' : ''}${plH(H)} שעות</span>${canT ? `<button class="clk${S.timer && S.timer.pid === g.p && S.timer.date === cur.date ? ' on' : ''}" data-ptimer="${cur.date}|${g.p}" aria-label="טיימר עבודה">${TM_ICON}</button>` : ''}<button class="more" data-pmore="${cur.date}|${ref}" aria-label="אפשרויות">⋯</button></div>`; }).join('');
     h += `<div class="tl">${rowsH}
       ${cur.virtual ? '' : `<button class="ed addb" data-padd="${cur.date}">+ בלוק</button>`}</div>`;
     const tgs = plTgs(cur);
@@ -2197,6 +2335,8 @@ document.addEventListener('click', e => {
     from.blocks = from.blocks.filter(x => x !== b); b.auto = false; to.blocks.push(b); plSave(); toast('הועבר להיום', plRestore(before)); return; }
   const add = t.closest('[data-padd]'); if (add){ const date = add.dataset.padd;
     plSheet('איזה בלוק להוסיף?', S.plan.projects.map(p => ({ l:p.name, c:p.color, p:p.id })), o => { const before = plSnap(); plDay(date).blocks.push({ id:uid(), p:o.p, h:1, done:false }); plSave(); toast('נוסף בלוק', plRestore(before)); }); return; }
+  const tmb = t.closest('[data-ptimer]'); if (tmb){ const [td, pid] = tmb.dataset.ptimer.split('|'); if (S.timer && S.timer.pid === pid && S.timer.date === td){ if (WT) timerOverlay(); else toast('הטיימר פועל. אפשר לראות אותו גם במסך הנעילה'); } else timerStart(td, pid); return; }
+  const tmc = t.closest('[data-ptm]'); if (tmc){ const a = tmc.dataset.ptm; if (a === 'stop') timerStop(); else if (a === 'pause') timerPause(true); else if (a === 'resume') timerPause(false); else if (a === 'open') timerOverlay(); return; }
   const tg = t.closest('[data-ptg]'); if (tg){ const [td, k] = tg.dataset.ptg.split('|'), d = plDay(td); if (!d) return;
     if (td > today()){ toast('אפשר לסמן עמידה ביעד כשהיום יגיע'); return; }
     const g = plTgs(d).find(x => x.k === k); if (!g) return; const before = plSnap();
