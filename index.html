@@ -329,6 +329,7 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .tmov .tbtns{display:flex;gap:10px;margin-top:18px}
 .tmov .tbtn{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;border-radius:22px;padding:10px 22px;font:inherit;font-size:16px;cursor:pointer}
 .tmov .tbtn.ghost{background:none;border-color:transparent;opacity:.75}
+.pv .pweek.ptmr{grid-template-columns:repeat(2,minmax(0,160px))}
 .feedbox{display:flex;flex-direction:column;gap:10px}
 .feedbox .pinp{width:100%;direction:ltr;font-size:13px;padding:10px;border:1px solid var(--field-line);border-radius:8px;background:var(--field);color:var(--ink)}
 .feedbtns{display:flex;flex-wrap:wrap;gap:8px}
@@ -1858,6 +1859,7 @@ document.addEventListener('click', e => { const b = e.target.closest('#tmov [dat
   if (a === 'min'){ document.getElementById('tmov').remove(); return; } if (a === 'stop'){ document.getElementById('tmov').remove(); timerStop(); } else timerPause(a === 'pause'); });
 /* ---------- טיימר עבודה: מחזורי עבודה והפסקה. באנדרואיד: נא לא להפריע ומסך נעילה ---------- */
 const TM_WORK = 50, TM_BREAK = 10;
+const plTmr = () => Object.assign({ work:TM_WORK, brk:TM_BREAK }, (S.plan && S.plan.timer) || {});
 const TM_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg>';
 const TM_TIPS = ['קום מהמחשב ותתמתח קצת.', 'שתה כוס מים.', 'נשימה עמוקה: 4 שניות פנימה, 6 החוצה. שלוש פעמים.', 'הסתכל רחוק, מחוץ לחלון, כדי לתת מנוחה לעיניים.'];
 let NTimerOk = null;
@@ -1920,10 +1922,10 @@ async function timerStart(date, pid){
   const d = plDay(date); if (!d) return; const p = plProj(pid), U = plPH(d, pid, true);
   if (U <= 0){ toast('כל השעות של ' + p.name + ' כבר סומנו'); return; }
   const go = async dnd => {
-    const o = { pid, date, project:p.name, color:p.color, targetMin:Math.round(U * 60), workMin:TM_WORK, breakMin:TM_BREAK, dnd };
+    const o = { pid, date, project:p.name, color:p.color, targetMin:Math.round(U * 60), workMin:plTmr().work, breakMin:plTmr().brk, dnd };
     const T = NTimer();
     if (T && NTimerOk){ try { const r = await T.start(o); S.timer = Object.assign(r, { at:Date.now() }); render(); toast(dnd ? 'הטיימר התחיל. נא לא להפריע פעיל' : 'הטיימר התחיל'); return; } catch (e) { NTimerOk = false; } }
-    WT = { pid, date, project:p.name, color:p.color, targetMin:o.targetMin, workMin:TM_WORK, breakMin:TM_BREAK, phase:'work', phaseStart:Date.now(), workedBefore:0, cycle:1, targetAsked:false };
+    WT = { pid, date, project:p.name, color:p.color, targetMin:o.targetMin, workMin:o.workMin, breakMin:o.breakMin, phase:'work', phaseStart:Date.now(), workedBefore:0, cycle:1, targetAsked:false };
     wtSave(); S.timer = wtState(); render(); timerOverlay();
     try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
   };
@@ -2200,6 +2202,9 @@ function plSettingsView(){
     <label class="pf"><span>הורווח בתקופה הנוכחית מחוץ ללוח (₪)</span><input type="number" inputmode="numeric" data-pg="before" value="${g.beforeKey === ck ? (g.before || '') : ''}"></label></section>`;
   h += `<section class="pv-card pv-set"><h2>ימי עבודה</h2><p class="pnote">כמה שעות לעבוד בכל יום. 0 = לא עובדים.</p>
     <div class="pweek">${PL_DAYS.map((n, i) => `<label><span>${n}</span><input type="number" inputmode="decimal" step="0.5" min="0" max="16" data-pwk="${i}" value="${wk[i] || 0}"></label>`).join('')}</div></section>`;
+  const tmr = plTmr();
+  h += `<section class="pv-card pv-set"><h2>טיימר עבודה</h2><p class="pnote">אורך המחזורים כשמפעילים את השעון ליד בלוק. השינוי חל מהטיימר הבא.</p>
+    <div class="pweek ptmr"><label><span>עבודה (דקות)</span><input type="number" inputmode="numeric" min="5" max="240" step="5" data-ptmr="work" value="${tmr.work}"></label><label><span>הפסקה (דקות)</span><input type="number" inputmode="numeric" min="1" max="60" data-ptmr="brk" value="${tmr.brk}"></label></div></section>`;
   h += `</div><div class="pv-c2">`;
   h += `<div class="pv-sec">פרויקטים<span>לפי סדר העדיפות: דדליין קרוב קודם</span></div><div class="pv-days">`;
   h += S.plan.projects.filter(p => !p.free).map(p => { const sch = plScheduled(p.id), est = plEst(p), rate = plRate(p), last = ld[p.id], late = p.deadline && last && last > p.deadline, short = est && sch < est - 0.01;
@@ -2299,6 +2304,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target; if (!S.plan || !t.closest || !t.closest('.pv')) return;
   if (t.dataset.pg){ const k = t.dataset.pg; if (k === 'before') S.plan.goal.beforeKey = plCycleStart(today()); S.plan.goal[k] = k === 'date' ? t.value : (+t.value || 0); plSchedule(); plSave(); return; }
+  if (t.dataset.ptmr){ const k = t.dataset.ptmr, v = Math.round(+t.value || 0), lim = k === 'work' ? [5, 240] : [1, 60]; S.plan.timer = Object.assign(plTmr(), { [k]:Math.min(lim[1], Math.max(lim[0], v || (k === 'work' ? TM_WORK : TM_BREAK))) }); plSave(); return; }
   if (t.dataset.pwk != null){ S.plan.week = (S.plan.week || PL_WEEK_DEF).slice(); S.plan.week[+t.dataset.pwk] = Math.max(0, +t.value || 0); plSchedule(); plSave(); return; }
   if (t.dataset.pf){ const p = S.plan.projects.find(x => x.id === t.closest('[data-pp]').dataset.pp); if (!p) return; const k = t.dataset.pf;
     if (k === 'name' || k === 'unit' || k === 'deadline') p[k] = t.value.trim();
