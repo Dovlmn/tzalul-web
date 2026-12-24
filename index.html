@@ -1937,7 +1937,12 @@ async function timerStart(date, pid){
   const begin = async () => {
     if (NTimerOk === null) await timerRefresh(true);
     const T = NTimer();
-    if (T && NTimerOk){ let ok = false; try { ok = (await T.dndAccess()).granted; } catch (e) {}
+    if (T && NTimerOk){
+      /* הרשאה להציג את מסך הטיימר מעל מסך הנעילה (אנדרואיד 14 ומעלה) */
+      let fsi = true; try { fsi = (await T.fsiAccess()).granted; } catch (e) {}
+      if (!fsi && !begin.fsiAsked){ begin.fsiAsked = true; plSheet('כדי שמסך הטיימר יופיע מעל מסך הנעילה, צריך לאשר את זה פעם אחת בהגדרות הטלפון', [{ l:'לאשר בהגדרות', w:'set' }, { l:'להמשיך בלי', w:'no' }], o => {
+          if (o.w === 'set'){ T.openFsiSettings(); toast('אחרי האישור, חזור לצלול ולחץ שוב על השעון'); } else begin(); }); return; }
+      let ok = false; try { ok = (await T.dndAccess()).granted; } catch (e) {}
       if (!ok){ plSheet('כדי שהטיימר יפעיל נא לא להפריע, צריך לאשר את זה פעם אחת בהגדרות הטלפון', [{ l:'לאשר בהגדרות', w:'set' }, { l:'להתחיל בלי נא לא להפריע', w:'no' }], o => {
           if (o.w === 'set'){ T.openDndSettings(); toast('אחרי האישור, חזור לצלול ולחץ שוב על השעון'); } else go(false); }); return; }
       go(true); return; }
