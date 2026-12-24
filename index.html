@@ -306,6 +306,10 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow.fut .dot{opacity:.35}
 .pv .mnote{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:15px}
 .pv .mnote span{flex:1}
+.feedbox{display:flex;flex-direction:column;gap:10px}
+.feedbox .pinp{width:100%;direction:ltr;font-size:13px;padding:10px;border:1px solid var(--field-line);border-radius:8px;background:var(--field);color:var(--ink)}
+.feedbtns{display:flex;flex-wrap:wrap;gap:8px}
+.ferr{color:var(--danger);font-size:14px;margin:0}
 .pv .enote{margin-top:12px;padding:12px;border-radius:12px;background:var(--accent-soft);font-size:15px;line-height:1.5}
 .pv .enote .eh{display:flex;align-items:flex-start;gap:10px}
 .pv .enote .eh span{flex:1}
@@ -990,6 +994,8 @@ function fsBackend(fs, uid){
     remove(id){ w(col.doc(id).delete()); },
     saveSettings(){ w(setRef.set(clean(S.settings))); },
     savePlan(pl){ planRef.set({ json: JSON.stringify(pl), at: Date.now() }).catch(onStoreError); },
+    saveFeed(key, data){ return fs.collection('feeds').doc(key).set(Object.assign({ uid }, data)); },
+    deleteFeed(key){ return fs.collection('feeds').doc(key).delete().catch(() => {}); },
     saveWidget(json){ S.widgetRemote = json; widRef.set({ json, at: Date.now(), v: WIDGET_V, dayStart: Number(P().dayStart) || 0 }).catch(() => {}); }
   };
 }
@@ -1718,6 +1724,40 @@ function focusForWidget(){
   const row = (t, mark) => ({ id: t.id, title: t.title || 'ללא כותרת', mark, time: mark === 'do' && t.startTime ? t.startTime : '', rec: !!(t.repeat && t.repeat.unit) });
   return [...late.map(t => row(t, 'late')), ...dueNow.map(t => row(t, 'due')), ...doNow.map(t => row(t, 'do')), ...rec.map(t => row(t, 'rec')), ...rest.map(t => row(t, 'star')), ...doneT.map(t => row(t, 'done'))];
 }
+/* קישור קריאה בלבד לעוזר חיצוני: feeds/{מפתח סודי}. מכיל רק את מה שצריך לסדר יום: היום ומחר */
+const FEED_PROJECT = window.TZALUL_FIREBASE && window.TZALUL_FIREBASE.projectId;
+const feedUrl = key => `https://firestore.googleapis.com/v1/projects/${FEED_PROJECT}/databases/(default)/documents/feeds/${key}`;
+const FEED_MARK = { late:'באיחור', due:'דדליין היום', do:'מתוכנן להיום', rec:'משימה קבועה', star:'בפוקוס', done:'בוצע' };
+function buildFeed(){
+  const ds = Number(P().dayStart) || 0, days = [];
+  for (let k = 0; k < 2; k++){
+    let date, focus;
+    try { dayShift = k; date = today(); focus = focusForWidget().map(r => ({ title:r.title, status:FEED_MARK[r.mark] || r.mark, time:r.time || '' })); } finally { dayShift = 0; }
+    const pd = S.plan && S.plan.days ? plDay(date) : null;
+    const work = pd ? plGroups(pd.blocks).map(g => ({ project:plProj(g.p).name, hours:plSum(g.bs), doneHours:plSum(g.bs, true) })) : [];
+    const targets = pd ? plTgs(pd).map(g => ({ target:g.l, done:g.done })) : [];
+    days.push({ date, label:k ? 'מחר' : 'היום', weekday:plName(date), work, targets, focus });
+  }
+  const hh = String(ds).padStart(2, '0') + ':00', L = [];
+  L.push('צלול: נתונים לבניית סדר יום. יום מתחיל ב-' + hh + '.');
+  days.forEach(d => { L.push('', `${d.label}, ${d.weekday} ${plShort(d.date)}:`);
+    L.push('עבודה: ' + (d.work.length ? d.work.map(w => `${w.project} ${plH(w.hours)} ש׳${w.doneHours ? ` (בוצעו ${plH(w.doneHours)})` : ''}`).join(' · ') : 'אין'));
+    if (d.targets.length) L.push('יעדים: ' + d.targets.map(t => t.target + (t.done ? ' (הושג)' : '')).join(' · '));
+    L.push('משימות:'); d.focus.length ? d.focus.forEach(f => L.push(`- ${f.title} [${f.status}${f.time ? ', ' + f.time : ''}]`)) : L.push('- אין'); });
+  return { dayStart:hh, days, text:L.join('\n') };
+}
+let feedLast = '', feedAt = 0, feedT = 0;
+function syncFeed(){
+  const key = P().feedKey; if (!key || !backend || !backend.saveFeed || !S.loaded || S.fromCache || !S.planLoaded) return;
+  clearTimeout(feedT); feedT = setTimeout(() => {
+    let f; try { f = buildFeed(); } catch (e) { console.error(e); return; }
+    const sig = key + JSON.stringify(f); if (sig === feedLast) return;
+    const wait = 15000 - (Date.now() - feedAt); if (wait > 0){ feedT = setTimeout(syncFeed, wait + 50); return; }
+    feedLast = sig; feedAt = Date.now();
+    backend.saveFeed(key, { text:f.text, json:JSON.stringify(f), updated:new Date().toISOString() }).catch(e => { feedLast = ''; if (e && e.code === 'permission-denied') S.feedErr = 'rules'; });
+  }, 1500);
+}
+function newFeedKey(){ const a = new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 /* כל מכשיר שצלול פתוח בו שומר בחשבון את רשימות הפוקוס (meta/widget), והווידג'ט מושך אותן משם גם כשהאפליקציה סגורה. */
 let widgetAuthFor = '', widgetWroteAt = 0, widgetRetry = 0;
 const WIDGET_V = 2;
@@ -2231,7 +2271,7 @@ document.addEventListener('change', e => {
 });
 
 function render(){ if (rq) return; rq = true; requestAnimationFrame(() => { rq = false;
-  syncWidget();
+  syncWidget(); syncFeed();
   const ad = document.activeElement; if (ad && (ad.type === 'date' || ad.type === 'time') && ad.closest('.editor,.peditor')){ deferRender = true; return; }
   applyPrefs();
   const ae = document.activeElement; const keepAdd = ae && ae.id === 'addIn' ? ae.value : null;
@@ -2756,6 +2796,7 @@ const PTABS = [
   ['lang','שפה ואזור','<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.8 2.6 3.9 2.6 6.2S9.8 12.4 8 14.2C6.2 12.4 5.4 10.3 5.4 8S6.2 3.6 8 1.8z"/></svg>'],
   ['workflow','זרימת עבודה','<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="10" cy="4" r="1.4" fill="var(--card)"/><circle cx="5" cy="8" r="1.4" fill="var(--card)"/><circle cx="11" cy="12" r="1.4" fill="var(--card)"/></svg>'],
   ['sidebar','סרגל צד','<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="2.5" width="12.4" height="11" rx="1.2"/><path d="M10.5 2.5v11"/></svg>'],
+  ['assist','עוזר חיצוני','<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg>'],
   ['advanced','מתקדם','<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M10.6 2.2a3.3 3.3 0 0 0-3.9 4.4L2.2 11.1a1.3 1.3 0 0 0 1.8 1.8l4.5-4.5a3.3 3.3 0 0 0 4.4-3.9l-2 2-1.6-.3-.3-1.6z"/></svg>']
 ];
 function radios(key, opts){ const v = String(P()[key]); return `<div class="prad" role="radiogroup">${opts.map(([val, l]) => `<label><input type="radio" name="pr-${key}" data-pref="${key}" value="${val}" ${v === String(val) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`; }
@@ -2766,6 +2807,12 @@ function prefPane(tab){
     `<div class="swatches">${COLORS.map(([c, l]) => `<button class="sw" style="background:${c}" data-color="${c}" aria-pressed="${p.color === c}" title="${l}" aria-label="${l}"></button>`).join('')}</div>
      <label class="pfield"><span>מצב תצוגה</span><select class="psel" data-pref="theme"><option value="system">לפי מערכת ההפעלה</option><option value="light">בהיר</option><option value="dark">כהה</option></select></label>
      <label class="pfield"><span>צפיפות</span><select class="psel" data-pref="density"><option value="compact">מצומצם</option><option value="normal">רגיל</option><option value="full">מורחב</option></select></label>`);
+  if (tab === 'assist'){
+    if (S.mode !== 'cloud' || !FEED_PROJECT) return sec('קישור לעוזר חיצוני', 'זמין רק כשצלול מחובר לחשבון.', '');
+    const key = p.feedKey;
+    return sec('קישור לעוזר חיצוני', 'קישור קריאה בלבד שעוזר חיצוני (למשל Muse) יכול לקרוא כדי לבנות לך סדר יום. יש בו רק את בלוקי העבודה, היעדים והמשימות של היום ומחר. הוא לא נותן גישה לשאר המשימות, ולא מאפשר לשנות דבר. מי שמחזיק בקישור יכול לקרוא את המידע הזה, אז תן אותו רק לעוזר.',
+      key ? `<div class="feedbox"><input class="pinp" readonly value="${esc(feedUrl(key))}" aria-label="הקישור" onclick="this.select()"><div class="feedbtns"><button class="btn" data-feed="copy">העתקה</button><button class="btn sec" data-feed="new">החלפת מפתח</button><button class="btn sec" data-feed="off">ביטול הקישור</button></div>${S.feedErr === 'rules' ? '<p class="ferr">הכתיבה לקישור נחסמה. צריך לעדכן את כללי האבטחה ב-Firebase.</p>' : ''}</div>`
+          : `<button class="btn" data-feed="make">יצירת קישור</button>`); }
   if (tab === 'lang'){ const d = parseD(addDays(today(), 2));
     return sec('שפה ותאריכים', 'הממשק בעברית, והשבוע מתחיל ביום ראשון.', `<div class="pfield"><span>הצגת דדליינים</span>${radios('dueStyle', [['relative', 'בעוד יומיים'], ['date', d.getDate() + ' ' + MONTHS[d.getMonth()]]])}</div>`)
       + sec('תחילת היום', 'עד השעה הזו צלול עוד מתייחס ליום הקודם: "היום", הפוקוס והמשימות המתוזמנות מתחלפים רק אז.', `<select class="psel" data-pref="dayStart" aria-label="תחילת היום"><option value="0">חצות</option><option value="3">3:00</option><option value="4">4:00</option><option value="5">5:00</option><option value="6">6:00</option><option value="7">7:00</option></select>`); }
@@ -2794,6 +2841,12 @@ function openPrefs(tab){
     host.querySelector('#prefDone').onclick = () => { host.innerHTML = ''; };
     host.querySelector('#mod').onclick = e => { if (e.target.id === 'mod') host.innerHTML = ''; };
     host.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => { prefTab = b.dataset.ptab; draw(); });
+    host.querySelectorAll('[data-feed]').forEach(b => b.onclick = () => { const a = b.dataset.feed, old = P().feedKey;
+      if (a === 'copy'){ const url = feedUrl(old); (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('הקישור הועתק'), () => { const i = host.querySelector('.feedbox input'); i.select(); document.execCommand('copy'); toast('הקישור הועתק'); }); return; }
+      if (old && (a === 'new' || a === 'off')) backend.deleteFeed(old);
+      S.feedErr = ''; feedLast = ''; feedAt = 0;
+      setPref('feedKey', a === 'off' ? '' : newFeedKey()); syncFeed(); draw();
+      toast(a === 'off' ? 'הקישור בוטל' : a === 'new' ? 'נוצר קישור חדש. הקודם כבר לא עובד' : 'הקישור נוצר'); });
     host.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { setPref('color', b.dataset.color); draw(); });
     host.querySelectorAll('[data-pref]').forEach(i => i.onchange = () => { let v = i.value; if (v === 'true') v = true; else if (v === 'false') v = false; setPref(i.dataset.pref, v); draw(); });
   };
