@@ -273,6 +273,11 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .pv-table .td-h{font-size:13.5px;color:var(--muted);text-align:end;white-space:nowrap}
 .pv-table .td-e{border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;min-height:34px;border-radius:8px}
 .pv-table .td-e:hover{background:var(--row-hover);color:var(--accent)}
+.pv .mrow{flex-wrap:wrap;gap:8px 8px;padding:8px 0;border-bottom:1px solid var(--row-line)}
+.pv .mrow span{flex:1 1 calc(100% - 30px)}
+.pv .mrow .mbtn{flex:1 1 0}
+.pv .mbtn.ok{background:#1E8E3E;color:#fff}
+.pv .mlink{border:0;background:none;color:var(--accent);font:inherit;font-size:14.5px;cursor:pointer;padding:10px 0 2px;text-align:start;min-height:40px}
 .tbrand{display:none;align-items:center;gap:5px;color:var(--canvas-ink);opacity:.92;flex:none;padding-inline:4px 6px}
 .tbrand b{font-weight:300;font-size:14px;letter-spacing:.32em}
 .topbar{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:12px}
@@ -1764,9 +1769,16 @@ function planView(){
     if (tm.length) h += `<div class="tmeta">${tm.join('')}</div>`;
     h += edRow(cur);
   } else h += `<div class="kick"><h2>הלוח הסתיים</h2></div>`;
+  /* דיווח על ימים קודמים: מה שלא סומן, ועבודה שלא תוכננה */
   const missed = []; past.forEach(d => d.blocks.forEach(b => { if (!b.done && !plProj(b.p).free) missed.push({ d, b }); }));
-  if (missed.length && cur) h += `<div class="miss"><h3>נשאר מימים קודמים</h3>${missed.map(({ d, b }) => { const p = plProj(b.p);
-    return `<div class="mrow" style="--c:${p.color}"><i class="tag"></i><span>${esc(p.name)} ${plH(b.h)} ש׳ · ${plName(d.date)} ${plShort(d.date)}</span><button class="mbtn" data-ppull="${d.date}|${b.id}">להיום</button></div>`; }).join('')}</div>`;
+  const yd = ymd((x => { x.setDate(x.getDate() - 1); return x; })(parseD(t)));
+  if (cur && (missed.length || S.plan.projects.length)){
+    h += `<div class="miss"><h3>${missed.length ? 'דיווח על ימים קודמים' : 'שכחת לדווח?'}</h3>`;
+    h += missed.map(({ d, b }) => { const p = plProj(b.p);
+      return `<div class="mrow" style="--c:${p.color}"><i class="tag"></i><span>${esc(p.name)} ${plH(b.h)} ש׳ · ${d.date === yd ? 'אתמול' : plName(d.date) + ' ' + plShort(d.date)}</span>
+        <button class="mbtn ok" data-pdid="${d.date}|${b.id}">עשיתי</button>${+b.h > 0.5 ? `<button class="mbtn" data-ppart="${d.date}|${b.id}">חלקית</button>` : ''}<button class="mbtn" data-ppull="${d.date}|${b.id}">להיום</button></div>`; }).join('');
+    h += `<button class="mlink" data-pextra="${yd}">+ עבודה שעשיתי אתמול ולא הייתה בתוכנית</button></div>`;
+  }
   h += `</section>`;
   /* 2. יעד: התקופה הנוכחית (16 עד 15) */
   const g = S.plan.goal, ck = plCycleStart(t), cs = plCycleStats(ck), pct = v => Math.min(100, v / g.amount * 100);
@@ -2024,6 +2036,17 @@ document.addEventListener('click', e => {
   const t = e.target; if (!S.plan || !t.closest || !t.closest('.pv')) return;
   if (t.closest('[data-pedit]')){ plEdit = !plEdit; render(); return; }
   const ms = t.closest('[data-pms]'); if (ms){ plDay(ms.dataset.pms).msDone = ms.checked; plSave(); return; }
+  const did = t.closest('[data-pdid]'); if (did){ const [fd, id] = did.dataset.pdid.split('|'), b = plDay(fd).blocks.find(x => x.id === id), before = plSnap(); b.done = true; b.auto = false; plSave(); toast('סומן כבוצע', plRestore(before)); return; }
+  const part = t.closest('[data-ppart]'); if (part){ const [fd, id] = part.dataset.ppart.split('|'), dd = plDay(fd), b = dd.blocks.find(x => x.id === id), opts = [];
+    for (let x = 0.5; x < +b.h; x += 0.5) opts.push({ l:plH(x) + ' ש׳', h:x });
+    plSheet('כמה שעות עשית מתוך ' + plH(b.h) + '?', opts, o => { const before = plSnap(), i = dd.blocks.indexOf(b);
+      dd.blocks.splice(i, 1, { id:uid(), p:b.p, h:o.h, done:true }, { id:b.id, p:b.p, h:+b.h - o.h, done:false });
+      plSave(); toast('נרשמו ' + plH(o.h) + ' שעות. היתרה נשארה לדיווח', plRestore(before)); }); return; }
+  const ex = t.closest('[data-pextra]'); if (ex){ const date = ex.dataset.pextra;
+    plSheet('על איזה פרויקט עבדת אתמול?', S.plan.projects.map(p => ({ l:p.name || 'ללא שם', c:p.color, p:p.id })), o => {
+      const opts = []; for (let x = 0.5; x <= 10; x += 0.5) opts.push({ l:plH(x) + ' ש׳', h:x, c:plProj(o.p).color });
+      setTimeout(() => plSheet('כמה שעות?', opts, q => { const before = plSnap(); let dd = plDay(date); if (!dd){ dd = { date, words:0, ms:'', msDone:false, blocks:[] }; S.plan.days.push(dd); }
+        dd.blocks.push({ id:uid(), p:o.p, h:q.h, done:true }); plSchedule(); plSave(); toast('נרשמו ' + plH(q.h) + ' שעות ב' + plProj(o.p).name + ' לאתמול', plRestore(before)); }), 30); }); return; }
   const pull = t.closest('[data-ppull]'); if (pull){ const [fd, id] = pull.dataset.ppull.split('|'), from = plDay(fd), b = from.blocks.find(x => x.id === id), before = plSnap();
     let to = plDay(today()); if (!to){ to = { date:today(), words:0, ms:'', msDone:false, blocks:[] }; S.plan.days.push(to); }
     from.blocks = from.blocks.filter(x => x !== b); b.auto = false; to.blocks.push(b); plSave(); toast('הועבר להיום', plRestore(before)); return; }
