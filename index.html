@@ -292,7 +292,7 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow.fut{border-style:dashed}
 .prow.sgrow{position:relative;overflow:hidden;isolation:isolate}
 .prow.sgrow>:not(.sgs){position:relative;z-index:1;pointer-events:none}
-.prow.sgrow>.more,.prow.sgrow>.clk{pointer-events:auto}
+.prow.sgrow>.more{pointer-events:auto}
 .prow .sgs{position:absolute;inset:0;inset-inline-end:48px;display:flex;z-index:0;border-inline-end:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
 .prow.sgrow.done .sgs{border-color:rgba(255,255,255,.35)}
 .prow .sg{flex-basis:0;position:relative;--ln:color-mix(in srgb,var(--c) 45%,transparent)}
@@ -306,11 +306,15 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow.fut .dot{opacity:.35}
 .pv .mnote{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:15px}
 .pv .mnote span{flex:1}
-.prow.tmr .sgs{inset-inline-end:84px}
-.prow .clk{flex:none;border:0;background:none;color:inherit;opacity:.65;min-width:36px;min-height:36px;border-radius:9px;cursor:pointer;display:grid;place-items:center;pointer-events:auto;position:relative;z-index:1}
-.prow .clk:hover{opacity:1;background:rgba(0,0,0,.06)}
-.prow .clk.on{opacity:1;color:var(--c)}
-.prow.done .clk.on{color:#fff}
+.pv .prw{display:flex;align-items:center;gap:8px}
+.pv .prw>.prow{flex:1;min-width:0}
+.pv .prw .clk,.pv .prw .clk-sp{flex:none;width:40px;height:40px}
+.pv .prw .clk{border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 6px color-mix(in srgb,var(--accent) 35%,transparent)}
+.pv .prw .clk svg{width:22px;height:22px}
+.pv .prw .clk:hover{filter:brightness(1.08)}
+.pv .prw .clk.on{background:var(--c);box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--c);animation:clkp 2s ease-in-out infinite}
+@keyframes clkp{50%{box-shadow:0 0 0 3px var(--card),0 0 0 7px color-mix(in srgb,var(--c) 50%,transparent)}}
+@media (prefers-reduced-motion:reduce){.pv .prw .clk.on{animation:none}}
 .pv .tstrip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--c) 12%,var(--card));border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
 .pv .tstrip .tic{color:var(--c);display:grid}
 .pv .tstrip .ti{flex:1 1 calc(100% - 40px);display:flex;flex-direction:column}
@@ -2008,7 +2012,9 @@ function planView(){
         const ref = (g.bs.find(x => !x.done) || g.bs[0]).id;
         const segs = cuts.map((c, k) => `<span class="sg${c <= D ? ' on' : ''}" style="flex-grow:${c - (k ? cuts[k - 1] : 0)}" data-sgk="${c}" title="${plH(c)} שעות"></span>`).join('');
         const canT = sel === t && !full;
-        return `<div class="prow sgrow${canT ? ' tmr' : ''}${full ? ' done' : ''}${mid ? ' mid' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color};--pc:${H ? D / H * 100 : 0}%" data-pg="${cur.date}|${g.bs.map(x => x.id).join(',')}" role="button" tabindex="0" aria-pressed="${full}"><span class="sgs">${segs}</span><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${mid ? plH(D) + ' מתוך ' : ''}${plH(H)} שעות</span>${canT ? `<button class="clk${S.timer && S.timer.pid === g.p && S.timer.date === cur.date ? ' on' : ''}" data-ptimer="${cur.date}|${g.p}" aria-label="טיימר עבודה">${TM_ICON}</button>` : ''}<button class="more" data-pmore="${cur.date}|${ref}" aria-label="אפשרויות">⋯</button></div>`; }).join('');
+        const row = `<div class="prow sgrow${full ? ' done' : ''}${mid ? ' mid' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color};--pc:${H ? D / H * 100 : 0}%" data-pg="${cur.date}|${g.bs.map(x => x.id).join(',')}" role="button" tabindex="0" aria-pressed="${full}"><span class="sgs">${segs}</span><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${mid ? plH(D) + ' מתוך ' : ''}${plH(H)} שעות</span><button class="more" data-pmore="${cur.date}|${ref}" aria-label="אפשרויות">⋯</button></div>`;
+        if (sel !== t) return row;
+        return `<div class="prw" style="--c:${p.color}">${row}${canT ? `<button class="clk${S.timer && S.timer.pid === g.p && S.timer.date === cur.date ? ' on' : ''}" data-ptimer="${cur.date}|${g.p}" aria-label="טיימר עבודה ל${esc(p.name)}">${TM_ICON}</button>` : '<span class="clk-sp"></span>'}</div>`; }).join('');
     h += `<div class="tl">${rowsH}
       ${cur.virtual ? '' : `<button class="ed addb" data-padd="${cur.date}">+ בלוק</button>`}</div>`;
     const tgs = plTgs(cur);
