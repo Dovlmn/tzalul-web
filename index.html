@@ -1873,7 +1873,8 @@ const tmHM = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60)
 let WT = null; try { WT = JSON.parse(localStorage.getItem('tzalul.timer') || 'null'); } catch (e) {}
 const wtSave = () => { try { WT ? localStorage.setItem('tzalul.timer', JSON.stringify(WT)) : localStorage.removeItem('tzalul.timer'); } catch (e) {} };
 const wtWorked = () => WT ? WT.workedBefore + (WT.phase === 'work' ? Date.now() - WT.phaseStart : 0) : 0;
-const wtEnd = () => WT.phaseStart + (WT.phase === 'work' ? WT.workMin : WT.breakMin) * 60000;
+/* מחזור עבודה שנשאר בו פחות מהיעד מתקצר ומסתיים ביעד */
+const wtEnd = () => WT.phase === 'work' ? WT.phaseStart + Math.min(WT.workMin * 60000, WT.targetAsked ? Infinity : Math.max(0, WT.targetMin * 60000 - WT.workedBefore)) : WT.phaseStart + WT.breakMin * 60000;
 function wtState(){ return WT ? { active:true, web:true, pid:WT.pid, date:WT.date, project:WT.project, phase:WT.phase, workedMs:wtWorked(), targetMin:WT.targetMin, phaseEnd:WT.phase === 'paused' ? 0 : wtEnd(), pausedLeft:WT.pausedLeft, cycle:WT.cycle, at:Date.now() } : null; }
 function wtBeep(){ try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(.15, A.currentTime); g.gain.exponentialRampToValueAtTime(.001, A.currentTime + .8); o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + .8); } catch (e) {} if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
 function wtNotify(title, body){ wtBeep(); toast(title + (body ? ' · ' + body : '')); try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(title, { body, icon:'icon-192.png' }); } catch (e) {} }
@@ -1881,7 +1882,7 @@ function wtTick(){
   if (!WT) return; const now = Date.now();
   if (WT.phase === 'work' && !WT.targetAsked && wtWorked() >= WT.targetMin * 60000){ WT.targetAsked = true; wtSave(); wtNotify('השלמת את היעד: ' + tmHM(WT.targetMin * 60000) + ' ' + WT.project);
     plSheet('השלמת את היעד של ' + WT.project + '. מה עכשיו?', [{ l:'להמשיך לעבוד', w:'more' }, { l:'לסיים', w:'stop' }], o => { if (o.w === 'stop') timerStop(); }); }
-  if (WT.phase === 'work' && now >= wtEnd()){ WT.workedBefore = wtWorked(); WT.phaseStart = wtEnd(); WT.phase = 'break'; wtSave(); wtNotify('הפסקה של ' + WT.breakMin + ' דקות', TM_TIPS[(WT.cycle - 1) % TM_TIPS.length]); }
+  if (WT.phase === 'work' && now >= wtEnd()){ const end = wtEnd(); WT.workedBefore = WT.workedBefore + (end - WT.phaseStart); WT.phaseStart = end; WT.phase = 'break'; wtSave(); wtNotify('הפסקה של ' + WT.breakMin + ' דקות', TM_TIPS[(WT.cycle - 1) % TM_TIPS.length]); }
   else if (WT.phase === 'break' && now >= wtEnd()){ WT.phaseStart = wtEnd(); WT.phase = 'work'; WT.cycle++; wtSave(); wtNotify('חוזרים לעבודה', WT.project + ' · מחזור ' + WT.cycle); }
   const ph = S.timer && S.timer.phase; S.timer = wtState(); if (ph !== S.timer.phase && S.view === 'plan') render(); timerPaint();
 }
@@ -1960,8 +1961,8 @@ async function timerStop(){
   try { const pd = await T.pending(); if (pd && pd.pid) timerAsk(pd); } catch (e) {}
 }
 async function timerPause(on){
-  if (WT){ if (on && WT.phase !== 'paused'){ WT.workedBefore = wtWorked(); WT.pausedLeft = Math.max(0, wtEnd() - Date.now()); WT.pausedFrom = WT.phase; WT.phase = 'paused'; }
-    else if (!on && WT.phase === 'paused'){ WT.phase = WT.pausedFrom || 'work'; const len = (WT.phase === 'work' ? WT.workMin : WT.breakMin) * 60000; WT.phaseStart = Date.now() - (len - (WT.pausedLeft || 0)); }
+  if (WT){ if (on && WT.phase !== 'paused'){ WT.pausedLeft = Math.max(0, wtEnd() - Date.now()); WT.pausedElapsed = Date.now() - WT.phaseStart; WT.workedBefore = wtWorked(); WT.pausedFrom = WT.phase; WT.phase = 'paused'; }
+    else if (!on && WT.phase === 'paused'){ WT.phase = WT.pausedFrom || 'work'; const el = WT.pausedElapsed || 0; WT.phaseStart = Date.now() - el; if (WT.phase === 'work') WT.workedBefore = Math.max(0, WT.workedBefore - el); }
     wtSave(); S.timer = wtState(); render(); timerPaint(); return; }
   const T = NTimer(); if (!T) return;
   try { const r = on ? await T.pause() : await T.resume(); S.timer = r && r.active ? Object.assign(r, { at:Date.now() }) : null; render(); } catch (e) {}
