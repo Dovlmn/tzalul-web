@@ -290,6 +290,19 @@ main{min-width:0;display:flex;flex-direction:column;min-height:0;background:var(
 .prow .more:hover{opacity:1;background:rgba(0,0,0,.06)}
 .pv.editing .prow .more{display:none}
 .prow.fut{border-style:dashed}
+.prow.sgrow{position:relative;overflow:hidden;isolation:isolate}
+.prow.sgrow>:not(.sgs){position:relative;z-index:1;pointer-events:none}
+.prow.sgrow>.more{pointer-events:auto}
+.prow .sgs{position:absolute;inset:0;inset-inline-end:48px;display:flex;z-index:0;border-inline-end:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.prow.sgrow.done .sgs{border-color:rgba(255,255,255,.35)}
+.prow .sg{flex-basis:0;position:relative;--ln:color-mix(in srgb,var(--c) 45%,transparent)}
+.prow .sg+.sg::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:1px;background:linear-gradient(var(--ln) 0 14px,transparent 14px calc(100% - 14px),var(--ln) 0)}
+.prow .sg.on{background:color-mix(in srgb,var(--c) 30%,var(--card))}
+.prow.sgrow.done .sg.on{background:var(--c)}
+.prow.sgrow.done .sg{--ln:rgba(255,255,255,.45)}
+.pv .prow:hover{background:var(--card)}
+.pv .prow.done,.pv .prow.done:hover{background:var(--c)}
+.prow.mid .dot{background:conic-gradient(var(--c) var(--pc),transparent 0)}
 .prow.fut .dot{opacity:.35}
 .pv .mnote{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:15px}
 .pv .mnote span{flex:1}
@@ -1725,6 +1738,9 @@ const plShort = s => { const d = parseD(s); return d.getDate() + '.' + (d.getMon
 const plName = s => PL_DAYS[parseD(s).getDay()];
 const plNis = n => Math.round(n).toLocaleString('he-IL') + ' ₪';
 const plH = h => (Math.round(h * 10) / 10).toLocaleString('he-IL');
+/* בלוקים רצופים של אותו פרויקט מוצגים כשורה אחת, מחולקת לפי שעות */
+const plGroups = bs => { const out = []; bs.forEach(b => { const l = out[out.length - 1]; if (l && l.p === b.p) l.bs.push(b); else out.push({ p:b.p, bs:[b] }); }); return out; };
+const plCuts = H => { const c = []; for (let x = 1; x < H; x++) c.push(x); c.push(H); return c; };
 const plSum = (bs, onlyDone) => bs.reduce((a, b) => a + (onlyDone && !b.done ? 0 : +b.h), 0);
 function plSeed(){
   const P = [
@@ -1781,8 +1797,13 @@ function planView(){
       <button class="eb" data-psel="${next || ''}" ${next ? '' : 'disabled'} aria-label="היום הבא">›</button></div>`;
     h += `<div class="dsub">${hp ? `<span><b>${plH(hd)}</b> מתוך ${plH(hp)} שעות בוצעו</span>` : `<span>${isFut ? 'אין בלוקים ביום הזה' : 'לא תוכננו בלוקים ביום הזה'}</span>`}${sel !== t ? `<button class="mlink" data-psel="${t}">חזרה להיום</button>` : ''}</div>`;
     if (isFut && hp) h += `<p class="nx">אפשר לסמן ביצוע כשהיום יגיע.</p>`;
-    h += `<div class="tl">${cur.blocks.map(b => { const p = plProj(b.p);
-      return `<div class="prow${b.done ? ' done' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color}" data-pd="${cur.date}" data-pb="${b.id}" role="button" tabindex="0" aria-pressed="${b.done}"><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${plH(b.h)} שעות</span><button class="more" data-pmore="${cur.date}|${b.id}" aria-label="אפשרויות">⋯</button>${edB}</div>`; }).join('')}
+    const rowsH = plEdit ? cur.blocks.map(b => { const p = plProj(b.p);
+      return `<div class="prow${b.done ? ' done' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color}" data-pd="${cur.date}" data-pb="${b.id}" role="button" tabindex="0" aria-pressed="${b.done}"><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${plH(b.h)} שעות</span><button class="more" data-pmore="${cur.date}|${b.id}" aria-label="אפשרויות">⋯</button>${edB}</div>`; }).join('')
+      : plGroups(cur.blocks).map(g => { const p = plProj(g.p), H = plSum(g.bs), D = plSum(g.bs, true), cuts = plCuts(H), full = D >= H && H > 0, mid = D > 0 && !full;
+        const ref = (g.bs.find(x => !x.done) || g.bs[0]).id;
+        const segs = cuts.map((c, k) => `<span class="sg${c <= D ? ' on' : ''}" style="flex-grow:${c - (k ? cuts[k - 1] : 0)}" data-sgk="${c}" title="${plH(c)} שעות"></span>`).join('');
+        return `<div class="prow sgrow${full ? ' done' : ''}${mid ? ' mid' : ''}${isFut ? ' fut' : ''}" style="--c:${p.color};--pc:${H ? D / H * 100 : 0}%" data-pg="${cur.date}|${g.bs.map(x => x.id).join(',')}" role="button" tabindex="0" aria-pressed="${full}"><span class="sgs">${segs}</span><span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="h">${mid ? plH(D) + ' מתוך ' : ''}${plH(H)} שעות</span><button class="more" data-pmore="${cur.date}|${ref}" aria-label="אפשרויות">⋯</button></div>`; }).join('');
+    h += `<div class="tl">${rowsH}
       ${cur.virtual ? '' : `<button class="ed addb" data-padd="${cur.date}">+ בלוק</button>`}</div>`;
     const tm2 = [], up = plUnitProj(), cw = cur.words || plUnitsBy(cur.date);
     if (cw && up) tm2.push(`<span>יעד ב${esc(up.name)} עד סוף היום: <b>${cw.toLocaleString('he-IL')}</b> ${esc(up.unit)}</span>`);
@@ -2082,6 +2103,16 @@ document.addEventListener('click', e => {
       else if (o.k === 'move') setTimeout(() => plSheet('להעביר לאיזה יום?', plSorted().filter(x => x.date !== md && x.date >= T).map(x => ({ l:plName(x.date) + ' ' + plShort(x.date), date:x.date })), q => { dd.blocks = dd.blocks.filter(x => x !== bb); bb.auto = false; plDay(q.date).blocks.push(bb); plSave(); toast('הועבר ל' + plName(q.date) + ' ' + plShort(q.date), plRestore(before)); }), 30);
       else if (o.k === 'del'){ dd.blocks = dd.blocks.filter(x => x !== bb); plSave(); toast('הבלוק נמחק', plRestore(before)); }
     }); return; }
+  const gr = t.closest('[data-pg]'); if (gr){ const [gd, ids] = gr.dataset.pg.split('|'), dd = plDay(gd); if (!dd) return;
+    if (gd > today()){ toast('אפשר לסמן ביצוע כשהיום יגיע'); return; }
+    const bs = ids.split(',').map(id => dd.blocks.find(x => x.id === id)).filter(Boolean); if (!bs.length) return;
+    const H = plSum(bs), D = plSum(bs, true), cuts = plCuts(H), sk = t.closest('[data-sgk]');
+    let nd; if (sk){ const c = +sk.dataset.sgk, k = cuts.indexOf(c); nd = Math.abs(D - c) < 1e-9 ? (k ? cuts[k - 1] : 0) : c; } else nd = D >= H ? 0 : H;
+    const before = plSnap(), i = dd.blocks.indexOf(bs[0]), nb = [];
+    if (nd > 0) nb.push({ id:bs[0].id, p:bs[0].p, h:nd, done:true });
+    if (H - nd > 0) nb.push({ id:nd > 0 ? (bs[1] ? bs[1].id : uid()) : bs[0].id, p:bs[0].p, h:H - nd, done:false });
+    dd.blocks = dd.blocks.filter(x => !bs.includes(x)); dd.blocks.splice(Math.min(i, dd.blocks.length), 0, ...nb);
+    plSave(); if (nd > 0 && nd < H) toast('סומנו ' + plH(nd) + ' מתוך ' + plH(H) + ' שעות', plRestore(before)); return; }
   const el = t.closest('[data-pb]'); if (!el) return;
   /* מחוץ לכרטיס היום: לחיצה פותחת את היום בכרטיס */
   if (!el.closest('.pv-today') && !plEdit){ plSel = el.dataset.pd === today() ? null : el.dataset.pd; render(); document.querySelector('.pv-today')?.scrollIntoView({ behavior:'smooth', block:'start' }); return; }
@@ -2097,7 +2128,7 @@ document.addEventListener('click', e => {
   }
   if (!plEdit){ if (el.dataset.pd > today()){ toast('אפשר לסמן ביצוע כשהיום יגיע'); return; } b.done = !b.done; plSave(); }
 });
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.pv [data-pb]')){ e.preventDefault(); e.target.click(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.pv [data-pb], .pv [data-pg]')){ e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', e => {
   const t = e.target; if (!S.plan || !t.dataset) return;
   if (t.dataset.pmsin){ plDay(t.dataset.pmsin).ms = t.value.trim(); plSave(); }
